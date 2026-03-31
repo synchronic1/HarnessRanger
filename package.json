@@ -1,0 +1,29 @@
+{
+  "name": "enhanced-harness-plugin",
+  "version": "0.1.0",
+  "description": "Enhanced tool registry, session management, and permission context patterns from Claude Code porting workspace",
+  "main": "index.js",
+  "type": "module",
+  "scripts": {
+    "test": "node --test src/**/*.test.js",
+    "lint": "eslint src/",
+    "build": "tsc",
+    "start": "node index.js"
+  },
+  "keywords": [
+    "openclaw",
+    "plugin",
+    "harness",
+    "tool-registry",
+    "session-management"
+  ],
+  "author": "Synchronic1",
+  "license": "MIT",
+  "dependencies": {
+    "uuid": "^9.0.0"
+  },
+  "devDependencies": {
+    "eslint": "^8.0.0",
+    "@types/node": "^20.0.0"
+  }
+}
