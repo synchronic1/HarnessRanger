@@ -1,7 +1,7 @@
 {
   "id": "harness-ranger",
   "name": "HarnessRanger",
-  "version": "0.1.3",
+  "version": "0.1.8",
   "description": "Production-ready plugin implementing advanced harness patterns: enhanced tool registry, permission context, session management, and structured streaming responses",
   "author": "Synchronic1",
   "license": "MIT",
