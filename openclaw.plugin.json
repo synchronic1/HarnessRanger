@@ -67,6 +67,27 @@
         "default": 0.6,
         "description": "Semantic similarity threshold for tool matching (0.0-1.0)"
       }
+    },
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "maxContextTurns": {
+          "type": "number",
+          "default": 12
+        },
+        "maxBudgetTokens": {
+          "type": "number",
+          "default": 4000
+        },
+        "compactAfterTurns": {
+          "type": "number",
+          "default": 16
+        },
+        "semanticMatchingThreshold": {
+          "type": "number",
+          "default": 0.6
+        }
+      }
     }
   }
 }
