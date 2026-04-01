@@ -210,4 +210,27 @@ class EnhancedHarnessPlugin {
   }
 }
 
+// Export as both default (for 'new EnhancedHarnessPlugin()') and factory (for 'EnhancedHarnessPlugin()')
+let pluginInstance = null;
+
+// Factory function wrapper to handle OpenClaw's instantiation
+const createPlugin = (options = {}) => {
+  if (pluginInstance) {
+    return pluginInstance;
+  }
+  pluginInstance = new EnhancedHarnessPlugin(options);
+  return pluginInstance;
+};
+
+// Support both:
+// 1. Direct import: import Plugin from '...'; new Plugin()
+// 2. Factory call: Plugin() as function
 export default EnhancedHarnessPlugin;
+export { EnhancedHarnessPlugin, createPlugin };
+
+// Fallback: if called as function instead of with 'new'
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = createPlugin;
+  module.exports.default = EnhancedHarnessPlugin;
+  module.exports.EnhancedHarnessPlugin = EnhancedHarnessPlugin;
+}
