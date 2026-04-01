@@ -1,6 +1,6 @@
 {
   "name": "@synchronic1/harness-ranger",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Enhanced tool registry, session management, and permission context patterns from Claude Code porting workspace",
   "main": "index.js",
   "type": "module",
@@ -41,14 +41,11 @@
     "extensions": [
       "./index.js"
     ],
-    "version": ">=2026.3.0"
-  },
-  "openclaw.plugin.id": "harness-ranger",
-  "openclaw.extensions": [
-    "./index.js"
-  ],
-  "openclaw.hooks": {
-    "agent.beforeToolExecution": "./index.js",
-    "agent.afterToolExecution": "./index.js"
+    "hooks": {
+      "agent.beforeToolExecution": "./index.js",
+      "agent.afterToolExecution": "./index.js"
+    },
+    "version": ">=2026.3.0",
+    "id": "harness-ranger"
   }
 }
