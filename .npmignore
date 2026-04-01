@@ -1,0 +1,12 @@
+# CI/CD and development artifacts - exclude from npm package
+.github/
+.eslintrc.json
+.gitignore
+.git/
+node_modules/
+package-lock.json
+*.test.js
+**/*.test.js
+INSTALL.md
+
+# Only publish: src/, bin/, index.js, README.md, LICENSE, CHANGELOG.md, openclaw.plugin.json, package.json
