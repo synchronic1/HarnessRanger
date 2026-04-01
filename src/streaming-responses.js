@@ -1,6 +1,6 @@
 /**
  * Streaming Response Handler
- * 
+ *
  * Structured streaming pipeline from Claude Code patterns
  */
 

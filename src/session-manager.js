@@ -1,6 +1,6 @@
 /**
  * Session Manager
- * 
+ *
  * Token-aware session management with intelligent compaction
  * Pattern from Claude Code porting workspace
  */
@@ -50,7 +50,7 @@ export class SessionManager {
 
     const session = this.sessions.get(sessionId);
     session.updatedAt = new Date().toISOString();
-    
+
     if (this.metrics.has(sessionId)) {
       this.metrics.get(sessionId).lastAccessed = Date.now();
     }
@@ -93,7 +93,7 @@ export class SessionManager {
    */
   recordToolCall(sessionId, toolName, params) {
     const session = this.getSession(sessionId);
-    
+
     session.toolCalls.push({
       toolName,
       params,
@@ -122,7 +122,7 @@ export class SessionManager {
    */
   shouldCompact(sessionId) {
     const session = this.getSession(sessionId);
-    
+
     // Compact if turn count exceeds threshold
     if (session.turnCount >= this.config.compactAfterTurns) {
       return true;
@@ -142,14 +142,14 @@ export class SessionManager {
    */
   async compactSession(sessionId) {
     const session = this.getSession(sessionId);
-    
+
     if (session.messages.length <= this.config.maxContextTurns) {
       return session;
     }
 
     // Keep summary of old messages
     const summary = this.generateSummary(session);
-    
+
     // Remove oldest messages, keep recent ones
     const keepCount = Math.max(4, this.config.maxContextTurns);
     const removedMessages = session.messages.splice(0, session.messages.length - keepCount);
@@ -285,7 +285,7 @@ export class SessionManager {
    */
   listSessions() {
     const sessions = [];
-    
+
     for (const [id, session] of this.sessions) {
       sessions.push({
         id,

@@ -1,6 +1,6 @@
 /**
  * Enhanced Tool Registry
- * 
+ *
  * Implements semantic matching and metadata-driven tool discovery
  * Pattern from Claude Code porting workspace
  */
@@ -24,7 +24,7 @@ export class EnhancedToolRegistry {
    */
   registerTool(name, handler, metadata = {}) {
     const toolId = metadata.id || uuidv4();
-    
+
     const toolEntry = {
       id: toolId,
       name,
@@ -55,7 +55,7 @@ export class EnhancedToolRegistry {
 
     for (const [toolName, metadata] of this.metadata) {
       const score = this.scoreMatch(tokens, metadata, context);
-      
+
       if (score > this.config.semanticMatchingThreshold) {
         results.push({
           name: toolName,
@@ -144,11 +144,11 @@ export class EnhancedToolRegistry {
    */
   listTools(filter = {}) {
     const results = [];
-    
+
     for (const [name, metadata] of this.metadata) {
       if (filter.category && metadata.category !== filter.category) continue;
       if (filter.permission && metadata.permission !== filter.permission) continue;
-      
+
       results.push({
         name,
         ...metadata
@@ -195,7 +195,7 @@ export class EnhancedToolRegistry {
    */
   export() {
     const exported = [];
-    
+
     for (const [name, metadata] of this.metadata) {
       exported.push({
         name,

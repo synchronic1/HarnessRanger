@@ -1,0 +1,60 @@
+{
+  "id": "enhanced-harness",
+  "name": "Enhanced Harness Plugin",
+  "version": "0.1.0",
+  "description": "Production-ready plugin implementing advanced harness patterns: enhanced tool registry, permission context, session management, and structured streaming responses",
+  "author": "Synchronic1",
+  "license": "MIT",
+  "main": "index.js",
+  "type": "module",
+  "openclaw": {
+    "minVersion": "2026.3.0",
+    "hooks": {
+      "beforeToolExecution": "beforeToolExecution",
+      "afterToolExecution": "afterToolExecution"
+    },
+    "api": {
+      "findTools": {
+        "description": "Find tools matching a semantic query",
+        "params": ["query", "context"]
+      },
+      "getSession": {
+        "description": "Get session with automatic compaction if needed",
+        "params": ["sessionId"]
+      },
+      "streamResponse": {
+        "description": "Stream response with structured events",
+        "params": ["generator", "context"]
+      },
+      "registerTool": {
+        "description": "Register a custom tool with metadata",
+        "params": ["name", "handler", "metadata"]
+      },
+      "getStatus": {
+        "description": "Get plugin status and metrics"
+      }
+    },
+    "config": {
+      "maxContextTurns": {
+        "type": "number",
+        "default": 12,
+        "description": "Maximum conversation turns to keep in context"
+      },
+      "maxBudgetTokens": {
+        "type": "number",
+        "default": 4000,
+        "description": "Maximum tokens for context budget"
+      },
+      "compactAfterTurns": {
+        "type": "number",
+        "default": 16,
+        "description": "Compact session after N turns"
+      },
+      "semanticMatchingThreshold": {
+        "type": "number",
+        "default": 0.6,
+        "description": "Semantic similarity threshold for tool matching (0.0-1.0)"
+      }
+    }
+  }
+}

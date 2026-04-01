@@ -1,6 +1,6 @@
 /**
  * Permission Context
- * 
+ *
  * Permission-aware tool execution from Claude Code patterns
  */
 
