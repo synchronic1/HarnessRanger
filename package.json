@@ -1,6 +1,6 @@
 {
   "name": "@synchronic1/harness-ranger",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "Enhanced tool registry, session management, and permission context patterns from Claude Code porting workspace",
   "main": "index.js",
   "type": "module",
