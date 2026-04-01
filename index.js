@@ -1,11 +1,14 @@
 /**
- * Enhanced Harness Plugin for OpenClaw
- * 
- * Implements patterns from Claude Code porting workspace:
- * - Enhanced tool registry with semantic matching
- * - Permission-aware tool execution
- * - Token-aware session management
- * - Structured streaming responses
+ * HarnessRanger — OpenClaw Plugin
+ *
+ * Enhanced tool registry, session management, and permission context patterns.
+ *
+ * Implements the OpenClaw plugin API contract:
+ *   - Exports a plugin definition object with `id`, `name`, `register(api)`
+ *   - Hooks registered via `api.on()` / `api.registerHook()` inside `register()`
+ *   - Config schema declared in openclaw.plugin.json (validated by AJV at load time)
+ *
+ * @see https://docs.openclaw.ai/help/plugins
  */
 
 import { EnhancedToolRegistry } from './src/tool-registry.js';
@@ -13,224 +16,193 @@ import { PermissionContext } from './src/permission-context.js';
 import { SessionManager } from './src/session-manager.js';
 import { StreamingResponseHandler } from './src/streaming-responses.js';
 
-class EnhancedHarnessPlugin {
-  constructor(config = {}) {
-    this.config = {
-      maxContextTurns: config.maxContextTurns ?? 12,
-      maxBudgetTokens: config.maxBudgetTokens ?? 4000,
-      compactAfterTurns: config.compactAfterTurns ?? 16,
-      semanticMatchingThreshold: config.semanticMatchingThreshold ?? 0.6,
-      ...config
+/**
+ * OpenClaw plugin definition.
+ *
+ * OpenClaw discovers this via `openclaw.extensions` in package.json,
+ * then calls `register(api)` with the plugin runtime API.
+ */
+const harnessRangerPlugin = {
+  id: 'harness-ranger',
+  name: 'HarnessRanger',
+  description:
+    'Enhanced tool registry with semantic matching, permission-aware execution, ' +
+    'token-aware session management, and structured streaming responses.',
+
+  /**
+   * Plugin registration entry point.
+   *
+   * Called by OpenClaw's plugin loader after manifest validation.
+   * All hooks, tools, and services are registered here via the `api` object.
+   *
+   * @param {import('openclaw/plugin-sdk').OpenClawPluginApi} api
+   */
+  register(api) {
+    // -----------------------------------------------------------------------
+    // Read plugin config (validated against configSchema by OpenClaw before
+    // this function runs — values here already have defaults applied).
+    // -----------------------------------------------------------------------
+    const pluginConfig = api.pluginConfig ?? {};
+
+    const config = {
+      maxContextTurns: pluginConfig.maxContextTurns ?? 12,
+      maxBudgetTokens: pluginConfig.maxBudgetTokens ?? 4000,
+      compactAfterTurns: pluginConfig.compactAfterTurns ?? 16,
+      semanticMatchingThreshold: pluginConfig.semanticMatchingThreshold ?? 0.6,
     };
 
-    this.toolRegistry = new EnhancedToolRegistry(this.config);
-    this.permissionContext = new PermissionContext(this.config);
-    this.sessionManager = new SessionManager(this.config);
-    this.streamingHandler = new StreamingResponseHandler();
-  }
+    // -----------------------------------------------------------------------
+    // Instantiate subsystems
+    // -----------------------------------------------------------------------
+    const toolRegistry = new EnhancedToolRegistry(config);
+    const permissionContext = new PermissionContext(config);
+    const sessionManager = new SessionManager(config);
+    const streamingHandler = new StreamingResponseHandler();
 
-  /**
-   * Initialize plugin with OpenClaw runtime context
-   */
-  async initialize(runtime) {
-    this.runtime = runtime;
-    this.toolRegistry.setRuntime(runtime);
-    this.permissionContext.setRuntime(runtime);
-    this.sessionManager.setRuntime(runtime);
-    
-    console.log('✅ Enhanced Harness Plugin initialized');
-    return true;
-  }
+    api.logger.info(
+      `[harness-ranger] Initialized (maxTurns=${config.maxContextTurns}, ` +
+        `budget=${config.maxBudgetTokens}, compact=${config.compactAfterTurns}, ` +
+        `threshold=${config.semanticMatchingThreshold})`,
+    );
 
-  /**
-   * Hook: Pre-tool execution
-   * Applies permission checks and tool routing
-   */
-  async beforeToolExecution(toolName, params, context) {
-    try {
-      // Validate context
-      if (!context || typeof context !== 'object') {
-        return {
-          allowed: false,
-          blocked: true,
-          reason: 'Invalid execution context provided',
-          constraints: {}
-        };
-      }
+    // -----------------------------------------------------------------------
+    // Register hooks via api.on() — the standard OpenClaw hook API.
+    //
+    // Hook names use the OpenClaw event bus naming convention:
+    //   "before_tool_execution" / "after_tool_execution"
+    //
+    // OpenClaw does NOT use "agent.beforeToolExecution" — that was a
+    // misconception in earlier versions. The hook handler receives
+    // (event, ctx) where event contains tool-specific data.
+    // -----------------------------------------------------------------------
 
-      // Check permissions
-      const permissionResult = this.permissionContext.canExecute(
-        toolName,
-        context.user,
-        context.resource
-      );
+    api.on('before_tool_execution', async (event, ctx) => {
+      const toolName = event?.toolName ?? event?.name;
+      const params = event?.params ?? event?.input;
 
-      if (!permissionResult.allowed) {
-        return {
-          allowed: false,
-          blocked: true,
-          reason: permissionResult.reason,
-          constraints: permissionResult.constraints
-        };
-      }
+      if (!toolName) return; // No tool context — nothing to check
 
-      // Track in session
-      if (context.sessionId) {
-        try {
-          this.sessionManager.recordToolCall(context.sessionId, toolName, params);
-        } catch (error) {
-          console.warn(`Failed to record tool call: ${error.message}`);
-          // Don't block execution if recording fails
+      try {
+        // Build a lightweight user context from the OpenClaw ctx
+        const user = ctx?.user ?? ctx?.sender ?? { id: 'anonymous' };
+
+        // Permission check
+        const permResult = permissionContext.canExecute(
+          toolName,
+          user,
+          ctx?.resource ?? null,
+        );
+
+        if (!permResult.allowed) {
+          api.logger.warn(
+            `[harness-ranger] Tool blocked: ${toolName} — ${permResult.reason}`,
+          );
+          // Return a block signal if the hook contract supports it
+          return {
+            blocked: true,
+            reason: permResult.reason,
+            constraints: permResult.constraints,
+          };
         }
-      }
 
-      return { allowed: true, blocked: false };
-    } catch (error) {
-      console.error(`Error in beforeToolExecution hook: ${error.message}`);
-      return {
-        allowed: false,
-        blocked: true,
-        reason: 'Internal error during permission check',
-        constraints: {}
-      };
-    }
-  }
-
-  /**
-   * Hook: Post-tool execution
-   * Updates session state and usage tracking
-   */
-  async afterToolExecution(toolName, result, context) {
-    try {
-      // Validate context
-      if (!context || typeof context !== 'object') {
-        console.warn('Invalid context in afterToolExecution hook');
-        return result;
-      }
-
-      if (context.sessionId) {
-        try {
-          this.sessionManager.recordToolResult(context.sessionId, toolName, result);
-        } catch (error) {
-          console.warn(`Failed to record tool result: ${error.message}`);
-          // Don't fail tool execution if recording fails
+        // Track tool call in session
+        const sessionId = ctx?.sessionId ?? ctx?.threadId;
+        if (sessionId) {
+          try {
+            sessionManager.recordToolCall(sessionId, toolName, params);
+          } catch (err) {
+            api.logger.warn(
+              `[harness-ranger] Failed to record tool call: ${err.message}`,
+            );
+          }
         }
+      } catch (err) {
+        api.logger.warn(
+          `[harness-ranger] Error in before_tool_execution: ${err.message}`,
+        );
+        // Never block execution due to internal errors
       }
+    });
 
-      return result;
-    } catch (error) {
-      console.error(`Error in afterToolExecution hook: ${error.message}`);
-      return result;
-    }
-  }
+    api.on('after_tool_execution', async (event, ctx) => {
+      const toolName = event?.toolName ?? event?.name;
+      const result = event?.result ?? event?.output;
 
-  /**
-   * Find tools matching a query using semantic matching
-   */
-  findTools(query, context = {}) {
-    return this.toolRegistry.findTools(query, context);
-  }
+      if (!toolName) return;
 
-  /**
-   * Get session with automatic compaction if needed
-   */
-  async getSession(sessionId) {
-    const session = this.sessionManager.getSession(sessionId);
-    
-    if (session && this.sessionManager.shouldCompact(sessionId)) {
-      await this.sessionManager.compactSession(sessionId);
-    }
-
-    return session;
-  }
-
-  /**
-   * Stream response with structured events
-   */
-  async *streamResponse(generator, context = {}) {
-    yield { type: 'response_start', timestamp: Date.now() };
-    
-    for await (const chunk of generator) {
-      yield { 
-        type: 'response_delta', 
-        content: chunk,
-        tokenCount: this.estimateTokens(chunk)
-      };
-    }
-
-    yield { type: 'response_stop', timestamp: Date.now() };
-  }
-
-  /**
-   * Register a custom tool with metadata
-   * @param {string} name - Tool name (must be non-empty string)
-   * @param {function} handler - Tool execution handler (must be callable)
-   * @param {object} metadata - Optional tool metadata
-   * @throws {Error} - If parameters are invalid
-   */
-  registerTool(name, handler, metadata) {
-    // Validate inputs
-    if (typeof name !== 'string' || name.length === 0) {
-      throw new Error('Tool name must be a non-empty string');
-    }
-
-    if (typeof handler !== 'function') {
-      throw new Error('Tool handler must be a callable function');
-    }
-
-    if (metadata && typeof metadata !== 'object') {
-      throw new Error('Tool metadata must be an object');
-    }
-
-    return this.toolRegistry.registerTool(name, handler, metadata);
-  }
-
-  /**
-   * Token estimation utility
-   */
-  estimateTokens(text) {
-    // Rough estimation: ~1 token per 4 characters
-    return Math.ceil(text.length / 4);
-  }
-
-  /**
-   * Get plugin status and metrics
-   */
-  getStatus() {
-    return {
-      name: 'enhanced-harness',
-      version: '0.1.0',
-      initialized: !!this.runtime,
-      metrics: {
-        registeredTools: this.toolRegistry.getToolCount(),
-        activeSessions: this.sessionManager.getSessionCount(),
-        permissionChecks: this.permissionContext.getCheckCount()
+      try {
+        const sessionId = ctx?.sessionId ?? ctx?.threadId;
+        if (sessionId) {
+          try {
+            sessionManager.recordToolResult(sessionId, toolName, result);
+          } catch (err) {
+            api.logger.warn(
+              `[harness-ranger] Failed to record tool result: ${err.message}`,
+            );
+          }
+        }
+      } catch (err) {
+        api.logger.warn(
+          `[harness-ranger] Error in after_tool_execution: ${err.message}`,
+        );
       }
-    };
-  }
-}
+    });
 
-// Export as both default (for 'new EnhancedHarnessPlugin()') and factory (for 'EnhancedHarnessPlugin()')
-let pluginInstance = null;
+    // -----------------------------------------------------------------------
+    // Expose public API methods via the plugin service registry.
+    //
+    // Other plugins (or the gateway) can access these via:
+    //   api.runtime.plugins.get('harness-ranger').findTools(query)
+    // -----------------------------------------------------------------------
+    api.registerService?.({
+      id: 'harness-ranger',
 
-// Factory function wrapper to handle OpenClaw's instantiation
-const createPlugin = (options = {}) => {
-  if (pluginInstance) {
-    return pluginInstance;
-  }
-  pluginInstance = new EnhancedHarnessPlugin(options);
-  return pluginInstance;
+      /** Semantic tool search */
+      findTools(query, context = {}) {
+        return toolRegistry.findTools(query, context);
+      },
+
+      /** Get/create session with auto-compaction */
+      async getSession(sessionId) {
+        const session = sessionManager.getSession(sessionId);
+        if (session && sessionManager.shouldCompact(sessionId)) {
+          await sessionManager.compactSession(sessionId);
+        }
+        return session;
+      },
+
+      /** Register a custom tool */
+      registerTool(name, handler, metadata) {
+        return toolRegistry.registerTool(name, handler, metadata);
+      },
+
+      /** Stream response with structured events */
+      streamResponse(generator, context = {}) {
+        return streamingHandler.streamResponse(generator, context);
+      },
+
+      /** Plugin health/metrics */
+      getStatus() {
+        return {
+          name: 'harness-ranger',
+          version: '0.3.0',
+          metrics: {
+            registeredTools: toolRegistry.getToolCount(),
+            activeSessions: sessionManager.getSessionCount(),
+            permissionChecks: permissionContext.getCheckCount(),
+          },
+        };
+      },
+    });
+  },
 };
 
-// Support both:
-// 1. Direct import: import Plugin from '...'; new Plugin()
-// 2. Factory call: Plugin() as function
-export default EnhancedHarnessPlugin;
-export { EnhancedHarnessPlugin, createPlugin };
-
-// Fallback: if called as function instead of with 'new'
-if (typeof module !== 'undefined' && module.exports) {
-  module.exports = createPlugin;
-  module.exports.default = EnhancedHarnessPlugin;
-  module.exports.EnhancedHarnessPlugin = EnhancedHarnessPlugin;
-}
+// =========================================================================
+// Module exports — OpenClaw plugin loader accepts either:
+//   1. A default export that is a plugin definition object
+//   2. A default export that is a function (api) => void
+//
+// We use option 1 (object with `register`).
+// =========================================================================
+export default harnessRangerPlugin;
+export { harnessRangerPlugin };

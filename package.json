@@ -1,20 +1,21 @@
 {
   "name": "@synchronic1/harness-ranger",
-  "version": "0.2.0",
-  "description": "Enhanced tool registry, session management, and permission context patterns from Claude Code porting workspace",
+  "version": "0.3.0",
+  "description": "Enhanced tool registry, session management, and permission context patterns for OpenClaw",
   "main": "index.js",
   "type": "module",
   "scripts": {
-    "test": "node --test src/**/*.test.js",
-    "lint": "eslint src/",
-    "start": "node index.js"
+    "test": "node --test test/**/*.test.js",
+    "test:install": "node test/install-validation.test.js",
+    "lint": "eslint src/"
   },
   "keywords": [
     "openclaw",
     "plugin",
     "harness",
     "tool-registry",
-    "session-management"
+    "session-management",
+    "permission-context"
   ],
   "author": "Synchronic1",
   "license": "MIT",
@@ -26,12 +27,9 @@
   "bugs": {
     "url": "https://github.com/synchronic1/enhanced-harness-plugin/issues"
   },
-  "devDependencies": {
-    "eslint": "^8.0.0",
-    "husky": "^9.1.7"
-  },
+  "devDependencies": {},
   "engines": {
-    "node": ">=19.0.0"
+    "node": ">=20.0.0"
   },
   "private": false,
   "bin": {
@@ -40,38 +38,6 @@
   "openclaw": {
     "extensions": [
       "./index.js"
-    ],
-    "hooks": {
-      "agent.beforeToolExecution": "./index.js",
-      "agent.afterToolExecution": "./index.js"
-    },
-    "version": ">=2026.3.0",
-    "id": "harness-ranger",
-    "configSchema": {
-      "type": "object",
-      "properties": {
-        "maxContextTurns": {
-          "type": "number",
-          "default": 12,
-          "description": "Maximum conversation turns to keep in context"
-        },
-        "maxBudgetTokens": {
-          "type": "number",
-          "default": 4000,
-          "description": "Maximum tokens for context budget"
-        },
-        "compactAfterTurns": {
-          "type": "number",
-          "default": 16,
-          "description": "Compact session after N turns"
-        },
-        "semanticMatchingThreshold": {
-          "type": "number",
-          "default": 0.6,
-          "description": "Semantic similarity threshold for tool matching (0.0-1.0)"
-        }
-      },
-      "required": []
-    }
+    ]
   }
 }

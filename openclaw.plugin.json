@@ -1,52 +1,12 @@
 {
   "id": "harness-ranger",
   "name": "HarnessRanger",
-  "version": "0.1.8",
-  "description": "Production-ready plugin implementing advanced harness patterns: enhanced tool registry, permission context, session management, and structured streaming responses",
-  "author": "Synchronic1",
-  "license": "MIT",
-  "main": "index.js",
-  "type": "module",
-  "openclaw": {
-    "minVersion": "2026.3.0",
-    "hooks": {
-      "beforeToolExecution": "beforeToolExecution",
-      "afterToolExecution": "afterToolExecution"
-    },
-    "api": {
-      "findTools": {
-        "description": "Find tools matching a semantic query",
-        "params": [
-          "query",
-          "context"
-        ]
-      },
-      "getSession": {
-        "description": "Get session with automatic compaction if needed",
-        "params": [
-          "sessionId"
-        ]
-      },
-      "streamResponse": {
-        "description": "Stream response with structured events",
-        "params": [
-          "generator",
-          "context"
-        ]
-      },
-      "registerTool": {
-        "description": "Register a custom tool with metadata",
-        "params": [
-          "name",
-          "handler",
-          "metadata"
-        ]
-      },
-      "getStatus": {
-        "description": "Get plugin status and metrics"
-      }
-    },
-    "config": {
+  "description": "Enhanced tool registry with semantic matching, permission-aware execution, token-aware session management, and structured streaming responses.",
+  "version": "0.3.0",
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
       "maxContextTurns": {
         "type": "number",
         "default": 12,
@@ -65,29 +25,31 @@
       "semanticMatchingThreshold": {
         "type": "number",
         "default": 0.6,
+        "minimum": 0,
+        "maximum": 1,
         "description": "Semantic similarity threshold for tool matching (0.0-1.0)"
       }
+    }
+  },
+  "uiHints": {
+    "maxContextTurns": {
+      "label": "Max Context Turns",
+      "help": "Maximum conversation turns to keep in context before compaction",
+      "advanced": true
     },
-    "configSchema": {
-      "type": "object",
-      "properties": {
-        "maxContextTurns": {
-          "type": "number",
-          "default": 12
-        },
-        "maxBudgetTokens": {
-          "type": "number",
-          "default": 4000
-        },
-        "compactAfterTurns": {
-          "type": "number",
-          "default": 16
-        },
-        "semanticMatchingThreshold": {
-          "type": "number",
-          "default": 0.6
-        }
-      }
+    "maxBudgetTokens": {
+      "label": "Token Budget",
+      "help": "Maximum tokens for context budget before triggering compaction",
+      "advanced": true
+    },
+    "compactAfterTurns": {
+      "label": "Compact After Turns",
+      "help": "Number of turns before session compaction triggers",
+      "advanced": true
+    },
+    "semanticMatchingThreshold": {
+      "label": "Matching Threshold",
+      "help": "Semantic similarity threshold for tool matching (0.0 = match everything, 1.0 = exact match only)"
     }
   }
 }
