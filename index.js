@@ -47,27 +47,53 @@ class EnhancedHarnessPlugin {
    * Applies permission checks and tool routing
    */
   async beforeToolExecution(toolName, params, context) {
-    // Check permissions
-    const permissionResult = this.permissionContext.canExecute(
-      toolName,
-      context.user,
-      context.resource
-    );
+    try {
+      // Validate context
+      if (!context || typeof context !== 'object') {
+        return {
+          allowed: false,
+          blocked: true,
+          reason: 'Invalid execution context provided',
+          constraints: {}
+        };
+      }
 
-    if (!permissionResult.allowed) {
+      // Check permissions
+      const permissionResult = this.permissionContext.canExecute(
+        toolName,
+        context.user,
+        context.resource
+      );
+
+      if (!permissionResult.allowed) {
+        return {
+          allowed: false,
+          blocked: true,
+          reason: permissionResult.reason,
+          constraints: permissionResult.constraints
+        };
+      }
+
+      // Track in session
+      if (context.sessionId) {
+        try {
+          this.sessionManager.recordToolCall(context.sessionId, toolName, params);
+        } catch (error) {
+          console.warn(`Failed to record tool call: ${error.message}`);
+          // Don't block execution if recording fails
+        }
+      }
+
+      return { allowed: true, blocked: false };
+    } catch (error) {
+      console.error(`Error in beforeToolExecution hook: ${error.message}`);
       return {
+        allowed: false,
         blocked: true,
-        reason: permissionResult.reason,
-        constraints: permissionResult.constraints
+        reason: 'Internal error during permission check',
+        constraints: {}
       };
     }
-
-    // Track in session
-    if (context.sessionId) {
-      this.sessionManager.recordToolCall(context.sessionId, toolName, params);
-    }
-
-    return { allowed: true };
   }
 
   /**
@@ -75,10 +101,27 @@ class EnhancedHarnessPlugin {
    * Updates session state and usage tracking
    */
   async afterToolExecution(toolName, result, context) {
-    if (context.sessionId) {
-      this.sessionManager.recordToolResult(context.sessionId, toolName, result);
+    try {
+      // Validate context
+      if (!context || typeof context !== 'object') {
+        console.warn('Invalid context in afterToolExecution hook');
+        return result;
+      }
+
+      if (context.sessionId) {
+        try {
+          this.sessionManager.recordToolResult(context.sessionId, toolName, result);
+        } catch (error) {
+          console.warn(`Failed to record tool result: ${error.message}`);
+          // Don't fail tool execution if recording fails
+        }
+      }
+
+      return result;
+    } catch (error) {
+      console.error(`Error in afterToolExecution hook: ${error.message}`);
+      return result;
     }
-    return result;
   }
 
   /**
@@ -120,8 +163,25 @@ class EnhancedHarnessPlugin {
 
   /**
    * Register a custom tool with metadata
+   * @param {string} name - Tool name (must be non-empty string)
+   * @param {function} handler - Tool execution handler (must be callable)
+   * @param {object} metadata - Optional tool metadata
+   * @throws {Error} - If parameters are invalid
    */
   registerTool(name, handler, metadata) {
+    // Validate inputs
+    if (typeof name !== 'string' || name.length === 0) {
+      throw new Error('Tool name must be a non-empty string');
+    }
+
+    if (typeof handler !== 'function') {
+      throw new Error('Tool handler must be a callable function');
+    }
+
+    if (metadata && typeof metadata !== 'object') {
+      throw new Error('Tool metadata must be an object');
+    }
+
     return this.toolRegistry.registerTool(name, handler, metadata);
   }
 

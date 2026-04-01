@@ -7,7 +7,6 @@
   "scripts": {
     "test": "node --test src/**/*.test.js",
     "lint": "eslint src/",
-    "build": "tsc",
     "start": "node index.js"
   },
   "keywords": [
@@ -19,12 +18,20 @@
   ],
   "author": "Synchronic1",
   "license": "MIT",
-  "dependencies": {
-    "uuid": "^9.0.0"
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/synchronic1/enhanced-harness-plugin"
   },
+  "homepage": "https://github.com/synchronic1/enhanced-harness-plugin#readme",
+  "bugs": {
+    "url": "https://github.com/synchronic1/enhanced-harness-plugin/issues"
+  },
+  "dependencies": {},
   "devDependencies": {
-    "eslint": "^8.0.0",
-    "@types/node": "^20.0.0"
+    "eslint": "^8.0.0"
+  },
+  "engines": {
+    "node": ">=19.0.0"
   },
   "private": false
 }

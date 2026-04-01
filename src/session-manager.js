@@ -8,6 +8,28 @@
 import fs from 'fs/promises';
 import path from 'path';
 
+/**
+ * Sanitize sessionId to prevent path traversal attacks
+ * @param {string} sessionId - Raw session ID from user input
+ * @returns {string} - Sanitized session ID safe for file paths
+ * @throws {Error} - If sessionId is invalid
+ */
+function sanitizeSessionId(sessionId) {
+  if (typeof sessionId !== 'string' || sessionId.length === 0) {
+    throw new Error('Invalid sessionId: must be non-empty string');
+  }
+  // Only allow alphanumeric, hyphen, underscore (UUID-safe)
+  if (!/^[a-zA-Z0-9_-]+$/.test(sessionId)) {
+    throw new Error('Invalid sessionId: contains forbidden characters');
+  }
+  // Prevent directory traversal attempts
+  const baseName = path.basename(sessionId);
+  if (baseName !== sessionId) {
+    throw new Error('Invalid sessionId: cannot contain path separators');
+  }
+  return sessionId;
+}
+
 export class SessionManager {
   constructor(config = {}) {
     this.config = {
@@ -30,6 +52,12 @@ export class SessionManager {
    * Create or get a session
    */
   getSession(sessionId) {
+    try {
+      sanitizeSessionId(sessionId);
+    } catch (error) {
+      throw new Error(`Failed to get session: ${error.message}`);
+    }
+
     if (!this.sessions.has(sessionId)) {
       this.sessions.set(sessionId, {
         id: sessionId,
@@ -48,183 +76,188 @@ export class SessionManager {
       });
     }
 
-    const session = this.sessions.get(sessionId);
-    session.updatedAt = new Date().toISOString();
-
-    if (this.metrics.has(sessionId)) {
-      this.metrics.get(sessionId).lastAccessed = Date.now();
-    }
-
-    return session;
+    return this.sessions.get(sessionId);
   }
 
   /**
-   * Add a turn to the session
-   */
-  addTurn(sessionId, userMessage, assistantMessage, toolCalls = []) {
-    const session = this.getSession(sessionId);
-
-    session.messages.push({
-      role: 'user',
-      content: userMessage,
-      timestamp: new Date().toISOString(),
-      tokenCount: this.estimateTokens(userMessage)
-    });
-
-    session.messages.push({
-      role: 'assistant',
-      content: assistantMessage,
-      timestamp: new Date().toISOString(),
-      tokenCount: this.estimateTokens(assistantMessage)
-    });
-
-    session.toolCalls.push(...toolCalls);
-    session.turnCount++;
-
-    // Update usage
-    session.usage.inputTokens += this.estimateTokens(userMessage);
-    session.usage.outputTokens += this.estimateTokens(assistantMessage);
-
-    return session;
-  }
-
-  /**
-   * Record a tool call
+   * Record a tool call in the session
    */
   recordToolCall(sessionId, toolName, params) {
-    const session = this.getSession(sessionId);
+    try {
+      sanitizeSessionId(sessionId);
+    } catch (error) {
+      console.warn(`Invalid sessionId in recordToolCall: ${error.message}`);
+      return;
+    }
 
+    const session = this.getSession(sessionId);
     session.toolCalls.push({
       toolName,
       params,
-      timestamp: new Date().toISOString(),
-      status: 'pending'
+      timestamp: new Date().toISOString()
     });
   }
 
   /**
-   * Record tool result
+   * Record a tool execution result
    */
   recordToolResult(sessionId, toolName, result) {
-    const session = this.getSession(sessionId);
-    const lastCall = session.toolCalls[session.toolCalls.length - 1];
+    try {
+      sanitizeSessionId(sessionId);
+    } catch (error) {
+      console.warn(`Invalid sessionId in recordToolResult: ${error.message}`);
+      return;
+    }
 
-    if (lastCall && lastCall.toolName === toolName) {
-      lastCall.result = result;
-      lastCall.status = 'completed';
-      lastCall.resultTokens = this.estimateTokens(JSON.stringify(result));
-      lastCall.completedAt = new Date().toISOString();
+    const session = this.getSession(sessionId);
+
+    // Find the most recent tool call matching this tool name
+    if (session.toolCalls.length > 0) {
+      for (let i = session.toolCalls.length - 1; i >= 0; i--) {
+        if (session.toolCalls[i].toolName === toolName) {
+          session.toolCalls[i].result = result;
+          session.toolCalls[i].resultTimestamp = new Date().toISOString();
+          break;
+        }
+      }
+    }
+
+    session.updatedAt = new Date().toISOString();
+  }
+
+  /**
+   * Add a message turn to the session
+   */
+  addMessage(sessionId, message) {
+    try {
+      sanitizeSessionId(sessionId);
+    } catch (error) {
+      console.warn(`Invalid sessionId in addMessage: ${error.message}`);
+      return;
+    }
+
+    const session = this.getSession(sessionId);
+    session.messages.push(message);
+    session.turnCount++;
+    session.updatedAt = new Date().toISOString();
+
+    if (this.shouldCompact(sessionId)) {
+      this.compactSession(sessionId);
     }
   }
 
   /**
-   * Determine if session should be compacted
+   * Check if session should be compacted
    */
   shouldCompact(sessionId) {
-    const session = this.getSession(sessionId);
+    const session = this.sessions.get(sessionId);
+    if (!session) return false;
 
-    // Compact if turn count exceeds threshold
-    if (session.turnCount >= this.config.compactAfterTurns) {
-      return true;
-    }
-
-    // Compact if token budget exceeded
     const totalTokens = session.usage.inputTokens + session.usage.outputTokens;
-    if (totalTokens >= this.config.maxBudgetTokens * 0.9) {
-      return true;
-    }
-
-    return false;
+    return (
+      session.turnCount >= this.config.compactAfterTurns &&
+      totalTokens >= this.config.maxBudgetTokens * 0.9
+    );
   }
 
   /**
-   * Compact session by removing old messages
+   * Compact session by removing older messages
    */
   async compactSession(sessionId) {
-    const session = this.getSession(sessionId);
-
-    if (session.messages.length <= this.config.maxContextTurns) {
-      return session;
+    try {
+      sanitizeSessionId(sessionId);
+    } catch (error) {
+      console.warn(`Invalid sessionId in compactSession: ${error.message}`);
+      return;
     }
 
-    // Keep summary of old messages
-    const summary = this.generateSummary(session);
-
-    // Remove oldest messages, keep recent ones
-    const keepCount = Math.max(4, this.config.maxContextTurns);
-    const removedMessages = session.messages.splice(0, session.messages.length - keepCount);
-
-    // Add summary as first message if it exists
-    if (summary) {
-      session.messages.unshift({
-        role: 'system',
-        content: `[Session Summary]\n${summary}`,
-        timestamp: new Date().toISOString(),
-        isSummary: true
-      });
-    }
-
-    // Update metrics
-    const metrics = this.metrics.get(sessionId);
-    if (metrics) {
-      metrics.compactionCount++;
-    }
-
-    console.log(`✓ Compacted session ${sessionId}: removed ${removedMessages.length} messages`);
-    return session;
-  }
-
-  /**
-   * Generate summary of removed messages
-   */
-  generateSummary(session) {
-    if (session.messages.length < 4) return null;
-
-    // Simple summary: extract key points from old messages
-    const oldMessages = session.messages.slice(0, -4);
-    const summary = oldMessages
-      .filter(m => m.role === 'assistant')
-      .map(m => m.content.substring(0, 100) + '...')
-      .slice(0, 3)
-      .join('\n');
-
-    return summary || null;
-  }
-
-  /**
-   * Save session to disk
-   */
-  async saveSession(sessionId) {
-    const session = this.getSession(sessionId);
-    const dir = this.config.sessionDir;
+    const session = this.sessions.get(sessionId);
+    if (!session) return;
 
     try {
-      await fs.mkdir(dir, { recursive: true });
-      const filePath = path.join(dir, `${sessionId}.json`);
-      await fs.writeFile(filePath, JSON.stringify(session, null, 2));
-      console.log(`✓ Saved session ${sessionId}`);
-      return filePath;
+      // Keep last N turns
+      const startIndex = Math.max(0, session.messages.length - this.config.maxContextTurns);
+      const compactedMessages = session.messages.slice(startIndex);
+
+      session.messages = compactedMessages;
+      session.turnCount = Math.min(session.turnCount, this.config.maxContextTurns);
+
+      const metrics = this.metrics.get(sessionId);
+      if (metrics) {
+        metrics.compactionCount++;
+      }
+
+      console.log(`Compacted session ${sessionId}: kept last ${compactedMessages.length} messages`);
     } catch (error) {
-      console.error(`✗ Failed to save session ${sessionId}:`, error);
+      console.error(`Error compacting session ${sessionId}:`, error);
       throw error;
     }
   }
 
   /**
-   * Load session from disk
+   * Update session metrics
    */
-  async loadSession(sessionId) {
-    const dir = this.config.sessionDir;
-    const filePath = path.join(dir, `${sessionId}.json`);
+  updateMetrics(sessionId, inputTokens, outputTokens) {
+    try {
+      sanitizeSessionId(sessionId);
+    } catch (error) {
+      console.warn(`Invalid sessionId in updateMetrics: ${error.message}`);
+      return;
+    }
+
+    const session = this.getSession(sessionId);
+    session.usage.inputTokens += inputTokens;
+    session.usage.outputTokens += outputTokens;
+
+    const metrics = this.metrics.get(sessionId);
+    if (metrics) {
+      metrics.lastAccessed = Date.now();
+    }
+  }
+
+  /**
+   * Save session to persistent storage
+   */
+  async saveSession(sessionId) {
+    try {
+      sanitizeSessionId(sessionId);
+    } catch (error) {
+      console.warn(`Invalid sessionId in saveSession: ${error.message}`);
+      return;
+    }
+
+    const session = this.sessions.get(sessionId);
+    if (!session) return;
 
     try {
-      const data = await fs.readFile(filePath, 'utf8');
+      await fs.mkdir(this.config.sessionDir, { recursive: true });
+      const filePath = path.join(this.config.sessionDir, `${sessionId}.json`);
+      await fs.writeFile(filePath, JSON.stringify(session, null, 2));
+    } catch (error) {
+      console.error(`Error saving session ${sessionId}:`, error);
+      throw error;
+    }
+  }
+
+  /**
+   * Load session from persistent storage
+   */
+  async loadSession(sessionId) {
+    try {
+      sanitizeSessionId(sessionId);
+    } catch (error) {
+      console.warn(`Invalid sessionId in loadSession: ${error.message}`);
+      return null;
+    }
+
+    try {
+      const filePath = path.join(this.config.sessionDir, `${sessionId}.json`);
+      const data = await fs.readFile(filePath, 'utf-8');
       const session = JSON.parse(data);
       this.sessions.set(sessionId, session);
-      console.log(`✓ Loaded session ${sessionId}`);
       return session;
     } catch (error) {
-      console.error(`✗ Failed to load session ${sessionId}:`, error);
+      // Session doesn't exist or can't be read — return null
       return null;
     }
   }
@@ -233,27 +266,21 @@ export class SessionManager {
    * Delete a session
    */
   async deleteSession(sessionId) {
-    const dir = this.config.sessionDir;
-    const filePath = path.join(dir, `${sessionId}.json`);
-
-    this.sessions.delete(sessionId);
-    this.metrics.delete(sessionId);
+    try {
+      sanitizeSessionId(sessionId);
+    } catch (error) {
+      console.warn(`Invalid sessionId in deleteSession: ${error.message}`);
+      return;
+    }
 
     try {
+      this.sessions.delete(sessionId);
+      this.metrics.delete(sessionId);
+      const filePath = path.join(this.config.sessionDir, `${sessionId}.json`);
       await fs.unlink(filePath);
-      console.log(`✓ Deleted session ${sessionId}`);
     } catch (error) {
-      // File may not exist
+      console.error(`Error deleting session ${sessionId}:`, error);
     }
-  }
-
-  /**
-   * Estimate tokens in text
-   */
-  estimateTokens(text) {
-    // Rough estimation: ~1 token per 4 characters
-    if (!text) return 0;
-    return Math.ceil(text.length / 4);
   }
 
   /**
@@ -264,39 +291,15 @@ export class SessionManager {
   }
 
   /**
-   * Get session metrics
+   * Export session data
    */
-  getSessionMetrics(sessionId) {
-    const session = this.getSession(sessionId);
-    const metrics = this.metrics.get(sessionId);
+  exportSession(sessionId) {
+    const session = this.sessions.get(sessionId);
+    if (!session) return null;
 
     return {
-      sessionId,
-      messageCount: session.messages.length,
-      turnCount: session.turnCount,
-      toolCalls: session.toolCalls.length,
-      totalTokens: session.usage.inputTokens + session.usage.outputTokens,
-      compactionCount: metrics?.compactionCount || 0
+      ...session,
+      metrics: this.metrics.get(sessionId)
     };
-  }
-
-  /**
-   * List all sessions
-   */
-  listSessions() {
-    const sessions = [];
-
-    for (const [id, session] of this.sessions) {
-      sessions.push({
-        id,
-        createdAt: session.createdAt,
-        updatedAt: session.updatedAt,
-        messageCount: session.messages.length,
-        turnCount: session.turnCount,
-        totalTokens: session.usage.inputTokens + session.usage.outputTokens
-      });
-    }
-
-    return sessions;
   }
 }

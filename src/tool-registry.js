@@ -5,7 +5,7 @@
  * Pattern from Claude Code porting workspace
  */
 
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'crypto';
 
 export class EnhancedToolRegistry {
   constructor(config = {}) {
@@ -23,7 +23,7 @@ export class EnhancedToolRegistry {
    * Register a tool with metadata
    */
   registerTool(name, handler, metadata = {}) {
-    const toolId = metadata.id || uuidv4();
+    const toolId = metadata.id || randomUUID();
 
     const toolEntry = {
       id: toolId,

@@ -23,6 +23,15 @@ export class PermissionContext {
   canExecute(toolName, user, resource = null) {
     this.checkCount++;
 
+    // CRITICAL: Deny if user is missing (permission bypass prevention)
+    if (!user || !user.id) {
+      return {
+        allowed: false,
+        reason: 'User context required to execute tools',
+        constraints: { requiredUser: true }
+      };
+    }
+
     // Check if tool is in deny list
     if (this.deniedTools.has(toolName)) {
       return {
@@ -43,8 +52,8 @@ export class PermissionContext {
       }
     }
 
-    // Check user permissions
-    if (user && !this.userHasPermission(user, toolName)) {
+    // Check user permissions (user is guaranteed to exist at this point)
+    if (!this.userHasPermission(user, toolName)) {
       return {
         allowed: false,
         reason: `User '${user.id}' lacks permission for tool '${toolName}'`,
