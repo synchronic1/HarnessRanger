@@ -36,5 +36,15 @@
   "private": false,
   "bin": {
     "harness-ranger-setup": "./bin/harness-ranger-setup"
+  },
+  "openclaw": {
+    "extensions": ["./index.js"],
+    "version": ">=2026.3.0"
+  },
+  "openclaw.plugin.id": "harness-ranger",
+  "openclaw.extensions": ["./index.js"],
+  "openclaw.hooks": {
+    "agent.beforeToolExecution": "./index.js",
+    "agent.afterToolExecution": "./index.js"
   }
 }
