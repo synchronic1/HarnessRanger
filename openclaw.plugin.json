@@ -1,6 +1,6 @@
 {
-  "id": "enhanced-harness",
-  "name": "Enhanced Harness Plugin",
+  "id": "harness-ranger",
+  "name": "HarnessRanger",
   "version": "0.1.0",
   "description": "Production-ready plugin implementing advanced harness patterns: enhanced tool registry, permission context, session management, and structured streaming responses",
   "author": "Synchronic1",

@@ -1,4 +1,4 @@
-# Enhanced Harness Plugin for OpenClaw
+# HarnessRanger - Enhanced Tool Harness for OpenClaw
 
 A production-ready plugin implementing advanced harness patterns from Claude Code's porting workspace:
 - **Enhanced Tool Registry** with semantic matching
@@ -9,7 +9,7 @@ A production-ready plugin implementing advanced harness patterns from Claude Cod
 ## Architecture
 
 ```
-enhanced-harness/
+harness-ranger/
 ├── src/
 │   ├── tool-registry.js        # Semantic tool discovery & metadata management
 │   ├── permission-context.js   # Permission-aware execution gating
@@ -22,16 +22,16 @@ enhanced-harness/
 
 ## Installation
 
-1. Clone or copy to `~/.openclaw/plugins/enhanced-harness`
+1. Clone or copy to `~/.openclaw/plugins/harness-ranger`
 
 2. Add to `openclaw.json`:
 
 ```json
 {
   "plugins": {
-    "allow": ["enhanced-harness"],
+    "allow": ["harness-ranger"],
     "entries": {
-      "enhanced-harness": {
+      "harness-ranger": {
         "enabled": true,
         "config": {
           "maxContextTurns": 12,
@@ -48,7 +48,7 @@ enhanced-harness/
 3. Install dependencies:
 
 ```bash
-cd ~/.openclaw/plugins/enhanced-harness
+cd ~/.openclaw/plugins/harness-ranger
 npm install
 ```
 
