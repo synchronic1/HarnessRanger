@@ -1,15 +1,21 @@
 #!/usr/bin/env node
-const fs = require('fs');
-const path = require('path');
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OPENCLAW_CONFIG = path.join(process.env.HOME || '/root', '.openclaw', 'openclaw.json');
+
 console.log('╔════════════════════════════════════════════════════════════════╗');
 console.log('║          HarnessRanger — OpenClaw Setup                        ║');
 console.log('╚════════════════════════════════════════════════════════════════╝\n');
+
 const configDir = path.dirname(OPENCLAW_CONFIG);
 if (!fs.existsSync(configDir)) {
   fs.mkdirSync(configDir, { recursive: true });
   console.log(`📁 Created config directory: ${configDir}`);
 }
+
 let config = {};
 if (fs.existsSync(OPENCLAW_CONFIG)) {
   try {
@@ -19,12 +25,15 @@ if (fs.existsSync(OPENCLAW_CONFIG)) {
     console.warn('⚠️  Config file corrupted, using default');
   }
 }
+
 if (!config.plugins) config.plugins = {};
 if (!config.plugins.allow) config.plugins.allow = [];
 if (!config.plugins.entries) config.plugins.entries = {};
+
 if (!config.plugins.allow.includes('harness-ranger')) {
   config.plugins.allow.push('harness-ranger');
 }
+
 config.plugins.entries['harness-ranger'] = {
   enabled: true,
   config: {
@@ -34,11 +43,14 @@ config.plugins.entries['harness-ranger'] = {
     semanticMatchingThreshold: 0.6
   }
 };
+
 fs.writeFileSync(OPENCLAW_CONFIG, JSON.stringify(config, null, 2));
 console.log(`✅ Config updated: ${OPENCLAW_CONFIG}\n`);
+
 console.log('╔════════════════════════════════════════════════════════════════╗');
 console.log('║                  ✅ SETUP COMPLETE                             ║');
 console.log('╚════════════════════════════════════════════════════════════════╝\n');
+
 console.log('Next steps:');
 console.log('  1. Restart OpenClaw gateway');
 console.log('  2. Verify: openclaw channels status --probe');
