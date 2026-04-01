@@ -46,6 +46,31 @@
       "agent.afterToolExecution": "./index.js"
     },
     "version": ">=2026.3.0",
-    "id": "harness-ranger"
+    "id": "harness-ranger",
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "maxContextTurns": {
+          "type": "number",
+          "default": 12,
+          "description": "Maximum conversation turns to keep in context"
+        },
+        "maxBudgetTokens": {
+          "type": "number",
+          "default": 4000,
+          "description": "Maximum tokens for context budget"
+        },
+        "compactAfterTurns": {
+          "type": "number",
+          "default": 16,
+          "description": "Compact session after N turns"
+        },
+        "semanticMatchingThreshold": {
+          "type": "number",
+          "default": 0.6,
+          "description": "Semantic similarity threshold for tool matching (0.0-1.0)"
+        }
+      }
+    }
   }
 }
