@@ -70,7 +70,8 @@
           "default": 0.6,
           "description": "Semantic similarity threshold for tool matching (0.0-1.0)"
         }
-      }
+      },
+      "required": []
     }
   }
 }
