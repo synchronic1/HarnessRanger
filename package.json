@@ -1,6 +1,6 @@
 {
   "name": "@synchronic1/harness-ranger",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Enhanced tool registry, session management, and permission context patterns for OpenClaw",
   "main": "index.js",
   "type": "module",

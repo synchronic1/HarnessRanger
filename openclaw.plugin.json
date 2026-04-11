@@ -2,7 +2,7 @@
   "id": "harness-ranger",
   "name": "HarnessRanger",
   "description": "Enhanced tool registry with semantic matching, permission-aware execution, token-aware session management, and structured streaming responses.",
-  "version": "0.3.0",
+  "version": "0.3.2",
   "configSchema": {
     "type": "object",
     "additionalProperties": false,

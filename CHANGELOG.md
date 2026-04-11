@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.2] - 2026-04-10
+
+### Fixed
+- Hook names updated for OpenClaw v2026.4+ compatibility: `before_tool_execution` → `before_tool_call`, `after_tool_execution` → `after_tool_call`. Previous names were silently ignored by the gateway, meaning no tool tracking or permission checks were applied.
+- Added required `start()` method to registered service object. OpenClaw v2026.4+ requires plugin services to implement the service lifecycle API; missing it caused a `service.start is not a function` crash on every agent session start.
+
 ## [0.1.0] - 2026-04-01
 
 ### Added

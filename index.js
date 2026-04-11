@@ -68,15 +68,16 @@ const harnessRangerPlugin = {
     // -----------------------------------------------------------------------
     // Register hooks via api.on() — the standard OpenClaw hook API.
     //
-    // Hook names use the OpenClaw event bus naming convention:
-    //   "before_tool_execution" / "after_tool_execution"
+    // Hook names use the OpenClaw event bus naming convention (v2026.4+):
+    //   "before_tool_call" / "after_tool_call"
     //
-    // OpenClaw does NOT use "agent.beforeToolExecution" — that was a
-    // misconception in earlier versions. The hook handler receives
-    // (event, ctx) where event contains tool-specific data.
+    // Note: prior to v2026.4, these were "before_tool_execution" /
+    // "after_tool_execution". Updated in harness-ranger v0.3.2.
+    // The hook handler receives (event, ctx) where event contains
+    // tool-specific data.
     // -----------------------------------------------------------------------
 
-    api.on('before_tool_execution', async (event, ctx) => {
+    api.on('before_tool_call', async (event, ctx) => {
       const toolName = event?.toolName ?? event?.name;
       const params = event?.params ?? event?.input;
 
@@ -124,7 +125,7 @@ const harnessRangerPlugin = {
       }
     });
 
-    api.on('after_tool_execution', async (event, ctx) => {
+    api.on('after_tool_call', async (event, ctx) => {
       const toolName = event?.toolName ?? event?.name;
       const result = event?.result ?? event?.output;
 
@@ -157,6 +158,9 @@ const harnessRangerPlugin = {
     api.registerService?.({
       id: 'harness-ranger',
 
+      /** Required by OpenClaw plugin service lifecycle (v2026.4+) */
+      start() {},
+
       /** Semantic tool search */
       findTools(query, context = {}) {
         return toolRegistry.findTools(query, context);
@@ -185,7 +189,7 @@ const harnessRangerPlugin = {
       getStatus() {
         return {
           name: 'harness-ranger',
-          version: '0.3.0',
+          version: '0.3.2',
           metrics: {
             registeredTools: toolRegistry.getToolCount(),
             activeSessions: sessionManager.getSessionCount(),
