@@ -84,8 +84,12 @@ const harnessRangerPlugin = {
       if (!toolName) return; // No tool context — nothing to check
 
       try {
-        // Build a lightweight user context from the OpenClaw ctx
-        const user = ctx?.user ?? ctx?.sender ?? { id: 'anonymous' };
+        // Build a lightweight user context from the OpenClaw ctx.
+        // Internal sessions (heartbeat, cron, system) have no user context —
+        // pass through without a permission check. OpenClaw's own auth layer
+        // (dmPolicy, groupPolicy, allowFrom) already gates external access.
+        const user = ctx?.user ?? ctx?.sender ?? null;
+        if (!user) return; // Internal session — allow all tools
 
         // Permission check
         const permResult = permissionContext.canExecute(
@@ -189,7 +193,7 @@ const harnessRangerPlugin = {
       getStatus() {
         return {
           name: 'harness-ranger',
-          version: '0.3.2',
+          version: '0.3.3',
           metrics: {
             registeredTools: toolRegistry.getToolCount(),
             activeSessions: sessionManager.getSessionCount(),

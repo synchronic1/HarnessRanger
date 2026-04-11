@@ -88,19 +88,25 @@ export class PermissionContext {
   }
 
   /**
-   * Check if user has permission to execute tool
+   * Check if user has permission to execute tool.
+   *
+   * Default policy: allow all authenticated users. Blocking is handled
+   * via the deny-list in canExecute (config.deniedTools). To restrict
+   * specific tools to admins or explicit grants, add them to deniedTools
+   * and override this method.
    */
   userHasPermission(user, toolName) {
-    // Implement based on user roles/permissions
-    // For now, allow all authenticated users
     if (!user || !user.id) return false;
 
     // Admin users can execute any tool
     if (user.roles?.includes('admin')) return true;
 
-    // Check tool-specific permissions
+    // If tool-specific permission is explicitly granted, honour it
     const toolPermissions = user.permissions?.[toolName];
-    return toolPermissions?.execute === true;
+    if (toolPermissions?.execute === true) return true;
+
+    // Default: allow all authenticated users
+    return true;
   }
 
   /**

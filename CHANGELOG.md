@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.3] - 2026-04-11
+
+### Fixed
+- `PermissionContext.userHasPermission` now returns `true` for all authenticated users by default, matching the documented intent ("allow all authenticated users"). Previously it returned `false` for any user without an explicit `admin` role or per-tool permission grant, blocking every real tool call that reached the hook.
+- `before_tool_call` hook now passes through immediately for internal sessions (heartbeat, cron, system) that have no user context, rather than falling back to an `anonymous` user ID that was then denied. OpenClaw's own `dmPolicy`/`groupPolicy`/`allowFrom` config handles external auth; harness-ranger should not second-guess it for system-originated calls.
+
 ## [0.3.2] - 2026-04-10
 
 ### Fixed
