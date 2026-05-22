@@ -27,7 +27,9 @@
   "bugs": {
     "url": "https://github.com/synchronic1/enhanced-harness-plugin/issues"
   },
-  "devDependencies": {},
+  "devDependencies": {
+    "eslint": "^8.57.1"
+  },
   "engines": {
     "node": ">=20.0.0"
   },
