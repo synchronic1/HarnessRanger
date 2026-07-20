@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.5.0] - 2026-07-20
+
+- Added disabled-by-default, evidence-gated artifact evolution with redacted telemetry.
+- Added immutable candidate storage, deterministic fresh-session canaries, promotion gates, and atomic rollback.
+- Added OpenClaw runtime integration plus Claude Code, Codex, and Hermes hook adapters.
+- Added generated, version-synchronized native integration bundles for all four harnesses.
+- Added a universal detector/installer with user and project scopes, dry runs, receipts, and guarded uninstall.
+- Added cross-platform release validation and trusted NPM publishing workflows.
+- Replaced the placeholder optimizer with a fail-closed DSPy GEPA runner requiring curated evaluation data.
+- Added paired behavioral evaluation, bootstrap confidence intervals, A/A validation, and cross-host capability checks.
+
 All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),

@@ -64,6 +64,7 @@ import { UnknownUnknownsFramework } from './src/unknown-unknowns.js';
 import { SemanticMatcher, LocalEmbeddingProvider, integrateWithToolRegistry } from './src/embedding-matcher.js';
 import { Logger, MetricsCollector, HealthChecker, createDefaultMetrics } from './src/observability.js';
 import { LifecycleManager, createToolRegistryAdapter, createPermissionContextAdapter, createSessionManagerAdapter, createStreamingResponseHandlerAdapter } from './src/lifecycle.js';
+import { EvolutionManager, collector } from './self-improvement/src/index.js';
 
 /**
  * OpenClaw plugin definition.
@@ -107,6 +108,14 @@ const harnessRangerPlugin = {
       rateLimit: pluginConfig.rateLimit ?? { enabled: true, defaultMaxRequests: 60, defaultWindowMs: 60000 },
       commandSafety: pluginConfig.commandSafety ?? { blockedCommands: ['rm', 'mv', 'cp', 'chmod', 'chown', 'dd', 'mkfs', 'shutdown', 'reboot'] },
       subagent: pluginConfig.subagent ?? { maxSubagents: 8, worktreeIsolation: false },
+      selfImprovement: pluginConfig.selfImprovement ?? {
+        enabled: false,
+        mode: 'observe',
+        storeDir: '.openclaw/evolution',
+        retentionDays: 30,
+        canaryPercent: 10,
+        artifactAllowlist: ['prompt_section:*', 'tool_description:*', 'skill:*']
+      }
     };
 
     // -----------------------------------------------------------------------
@@ -151,6 +160,10 @@ const harnessRangerPlugin = {
     const metricsCollector = new MetricsCollector();
     const healthChecker = new HealthChecker();
     const lifecycleManager = new LifecycleManager();
+    const evolutionManager = new EvolutionManager({
+      ...config.selfImprovement,
+      host: 'openclaw'
+    });
 
     // Integrate embedding matcher with tool registry
     integrateWithToolRegistry(toolRegistry, { matcher: embeddingMatcher, threshold: config.semanticMatchingThreshold });
@@ -177,10 +190,10 @@ const harnessRangerPlugin = {
       toSection(antiEngagement.toPromptSection(), 'anti_engagement', 3),
       toSection(citationRules.toPromptSection(), 'citation_rules', 4),
       toSection(injectionDefense.toPromptSection(), 'injection_defense', 5),
-      toSection(negativeExamples.toPromptSection(), 'negative_examples', 6),
+      toSection(negativeExamples.toPromptSection(), 'negative_examples', 6)
     ];
     Promise.all(
-      promptModuleSections.map((sec) => promptSectionManager.setSection(sec.name, sec)),
+      promptModuleSections.map((sec) => promptSectionManager.setSection(sec.name, sec))
     ).catch((err) => {
       api.logger.warn(`[harness-ranger] Failed to install prompt sections: ${err.message}`);
     });
@@ -218,10 +231,10 @@ const harnessRangerPlugin = {
     });
 
     api.logger.info(
-      `[harness-ranger] Initialized v0.4.0 ` +
+      '[harness-ranger] Initialized v0.5.0 ' +
       `(maxTurns=${config.maxContextTurns}, budget=${config.maxBudgetTokens}, ` +
       `compact=${config.compactAfterTurns}, threshold=${config.semanticMatchingThreshold}, ` +
-      `maxSessions=${config.maxSessions})`,
+      `maxSessions=${config.maxSessions})`
     );
 
     // -----------------------------------------------------------------------
@@ -243,6 +256,11 @@ const harnessRangerPlugin = {
       if (!toolName) return; // No tool context — nothing to check
 
       try {
+        collector.emit('before_tool_call', {
+          ...event,
+          ctx,
+          artifactVersions: evolutionManager.getSessionArtifactVersions(ctx?.sessionId ?? ctx?.threadId)
+        });
         // Build a lightweight user context from the OpenClaw ctx.
         // Internal sessions (heartbeat, cron, system) have no user context —
         // pass through without a permission check. OpenClaw's own auth layer
@@ -254,21 +272,30 @@ const harnessRangerPlugin = {
         const permResult = permissionContext.canExecute(
           toolName,
           user,
-          ctx?.resource ?? null,
+          ctx?.resource ?? null
         );
         defaultMetrics.permissionChecksTotal.inc(1, {
-          result: permResult.allowed ? 'allowed' : 'blocked',
+          result: permResult.allowed ? 'allowed' : 'blocked'
+        });
+        collector.emit('permission_decision', {
+          sessionId: ctx?.sessionId ?? ctx?.threadId,
+          toolName,
+          decision: permResult.allowed ? 'approve' : 'reject',
+          reason: permResult.reason,
+          user,
+          runId: ctx?.runId,
+          artifactVersions: evolutionManager.getSessionArtifactVersions(ctx?.sessionId ?? ctx?.threadId)
         });
 
         if (!permResult.allowed) {
           api.logger.warn(
-            `[harness-ranger] Tool blocked: ${toolName} — ${permResult.reason}`,
+            `[harness-ranger] Tool blocked: ${toolName} — ${permResult.reason}`
           );
           // Return a block signal if the hook contract supports it
           return {
             blocked: true,
             reason: permResult.reason,
-            constraints: permResult.constraints,
+            constraints: permResult.constraints
           };
         }
 
@@ -278,12 +305,12 @@ const harnessRangerPlugin = {
         if (!validationResult.allowed) {
           const errorSummary = validationResult.errors.join('; ');
           api.logger.warn(
-            `[harness-ranger] Tool validation failed: ${toolName} — ${errorSummary}`,
+            `[harness-ranger] Tool validation failed: ${toolName} — ${errorSummary}`
           );
           return {
             blocked: true,
             reason: `Parameter validation failed for tool '${toolName}': ${errorSummary}`,
-            constraints: { validationErrors: validationResult.errors },
+            constraints: { validationErrors: validationResult.errors }
           };
         }
 
@@ -301,13 +328,13 @@ const harnessRangerPlugin = {
             sessionManager.recordToolCall(sessionId, toolName, params);
           } catch (err) {
             api.logger.warn(
-              `[harness-ranger] Failed to record tool call: ${err.message}`,
+              `[harness-ranger] Failed to record tool call: ${err.message}`
             );
           }
         }
       } catch (err) {
         api.logger.warn(
-          `[harness-ranger] Error in before_tool_execution: ${err.message}`,
+          `[harness-ranger] Error in before_tool_execution: ${err.message}`
         );
         // Never block execution due to internal errors
       }
@@ -320,9 +347,14 @@ const harnessRangerPlugin = {
       if (!toolName) return;
 
       try {
+        collector.emit('after_tool_call', {
+          ...event,
+          ctx,
+          artifactVersions: evolutionManager.getSessionArtifactVersions(ctx?.sessionId ?? ctx?.threadId)
+        });
         defaultMetrics.toolCallsTotal.inc(1, {
           tool: toolName,
-          status: result && typeof result === 'object' && result.error ? 'error' : 'ok',
+          status: result && typeof result === 'object' && result.error ? 'error' : 'ok'
         });
 
         const sessionId = ctx?.sessionId ?? ctx?.threadId;
@@ -331,7 +363,7 @@ const harnessRangerPlugin = {
             sessionManager.recordToolResult(sessionId, toolName, result);
           } catch (err) {
             api.logger.warn(
-              `[harness-ranger] Failed to record tool result: ${err.message}`,
+              `[harness-ranger] Failed to record tool result: ${err.message}`
             );
           }
         }
@@ -344,7 +376,7 @@ const harnessRangerPlugin = {
               toolName,
               error: typeof result.error === 'string' ? result.error : JSON.stringify(result.error),
               sessionId: ctx?.sessionId ?? ctx?.threadId ?? 'unknown',
-              timestamp: new Date().toISOString(),
+              timestamp: new Date().toISOString()
             });
           } catch (incidentErr) {
             // Never let incident logging break the hook
@@ -352,9 +384,65 @@ const harnessRangerPlugin = {
         }
       } catch (err) {
         api.logger.warn(
-          `[harness-ranger] Error in after_tool_execution: ${err.message}`,
+          `[harness-ranger] Error in after_tool_execution: ${err.message}`
         );
       }
+    });
+
+    api.on('llm_input', async (event, ctx) => {
+      if (!evolutionManager.config.enabled) return;
+      try {
+        evolutionManager.logger.append({
+          type: 'llm_input',
+          sessionId: ctx?.sessionId ?? ctx?.threadId,
+          runId: event?.runId ?? ctx?.runId,
+          artifactVersions: evolutionManager.getSessionArtifactVersions(ctx?.sessionId ?? ctx?.threadId),
+          data: { prompt: event?.prompt ?? null, model: event?.model ?? null }
+        }).catch(() => {});
+      } catch {
+        // Telemetry never affects model execution.
+      }
+    });
+
+    api.on('llm_output', async (event, ctx) => {
+      if (!evolutionManager.config.enabled) return;
+      try {
+        evolutionManager.logger.append({
+          type: 'llm_output',
+          sessionId: ctx?.sessionId ?? ctx?.threadId,
+          runId: event?.runId ?? ctx?.runId,
+          artifactVersions: evolutionManager.getSessionArtifactVersions(ctx?.sessionId ?? ctx?.threadId),
+          data: { output: event?.output ?? event?.response ?? null, usage: event?.usage ?? null }
+        }).catch(() => {});
+      } catch {
+        // Telemetry never affects model execution.
+      }
+    });
+
+    api.on('agent_end', async (event, ctx) => {
+      if (evolutionManager.config.enabled) {
+        try {
+          evolutionManager.logger.append({
+            type: 'agent_end',
+            sessionId: ctx?.sessionId ?? ctx?.threadId,
+            runId: event?.runId ?? ctx?.runId,
+            artifactVersions: evolutionManager.getSessionArtifactVersions(ctx?.sessionId ?? ctx?.threadId),
+            data: {
+              messageCount: event?.messages?.length ?? null,
+              cost: event?.cost ?? null
+            }
+          }).catch(() => {});
+        } catch {
+          // Telemetry never affects agent completion.
+        }
+      }
+      collector.emit('session_end', {
+        sessionId: ctx?.sessionId ?? ctx?.threadId,
+        runId: event?.runId ?? ctx?.runId,
+        messages: event?.messages,
+        cost: event?.cost,
+        artifactVersions: evolutionManager.getSessionArtifactVersions(ctx?.sessionId ?? ctx?.threadId)
+      });
     });
 
     // -----------------------------------------------------------------------
@@ -368,6 +456,7 @@ const harnessRangerPlugin = {
 
       /** Required by OpenClaw plugin service lifecycle (v2026.4+) */
       start() {
+        evolutionManager.start();
         lifecycleManager.start().catch(err => {
           api.logger.warn(`[harness-ranger] Lifecycle start error: ${err.message}`);
         });
@@ -375,6 +464,7 @@ const harnessRangerPlugin = {
 
       /** Graceful shutdown — stop all components, save state, clear timers */
       async stop() {
+        evolutionManager.stop();
         await lifecycleManager.stop();
       },
 
@@ -392,7 +482,17 @@ const harnessRangerPlugin = {
       async getSession(sessionId) {
         const session = sessionManager.getSession(sessionId);
         if (session && sessionManager.shouldCompact(sessionId)) {
+          const before = sessionManager.getTokenCount(sessionId);
           await sessionManager.compactSession(sessionId);
+          const after = sessionManager.getTokenCount(sessionId);
+          collector.emit('token_compaction', {
+            sessionId,
+            trigger: 'limit_approached',
+            originalTokens: before.total,
+            compressedTokens: after.total,
+            reductionRatio: before.total > 0 ? after.total / before.total : null,
+            activeSkills: []
+          });
         }
         return session;
       },
@@ -421,7 +521,15 @@ const harnessRangerPlugin = {
 
       /** Detect silent failures in tool execution */
       detectSilentFailure(toolName, request, response) {
-        return silentFailureDetector.classifyFailure(toolName, request, response);
+        const classification = silentFailureDetector.classifyFailure(toolName, request, response);
+        if (classification?.isFailure) {
+          collector.emit('silent_failure', {
+            toolName,
+            classification: classification.failureType,
+            score: classification.confidence
+          });
+        }
+        return classification;
       },
 
       // --- Prompt ---
@@ -443,7 +551,19 @@ const harnessRangerPlugin = {
 
       /** Compose system prompt with all sections and runtime injections */
       async composeSystemPrompt(basePrompt, sessionContext = {}) {
-        const prompt = promptSectionManager.compose(basePrompt);
+        const overrides = {};
+        const sessionId = sessionContext.sessionId ?? sessionContext.threadId;
+        if (sessionId) {
+          for (const section of promptSectionManager.listSections()) {
+            const candidate = await evolutionManager.resolveArtifact(
+              'openclaw',
+              `prompt_section:${section.name}`,
+              sessionId
+            );
+            if (candidate) overrides[section.name] = candidate.content;
+          }
+        }
+        const prompt = promptSectionManager.compose(basePrompt, { overrides });
         // inject() returns { prompt, injected } — callers of this API get
         // the composed string; use getRuntimeInjector() for injection details.
         const injection = runtimeInjector.inject(prompt, sessionContext);
@@ -473,15 +593,15 @@ const harnessRangerPlugin = {
       getStatus() {
         return {
           name: 'harness-ranger',
-          version: '0.4.0',
+          version: '0.5.0',
           metrics: {
             registeredTools: toolRegistry.getToolCount(),
             activeSessions: sessionManager.getSessionCount(),
             permissionChecks: permissionContext.getCheckCount(),
             compactionCount: sessionManager.metrics ? Array.from(sessionManager.metrics.values()).reduce((sum, m) => sum + (m.compactionCount || 0), 0) : 0,
             activeSubagents: subagentManager.listActive().length,
-            totalFailures: silentFailureDetector.getMetrics ? silentFailureDetector.getMetrics().totalFailures : 0,
-          },
+            totalFailures: silentFailureDetector.getMetrics ? silentFailureDetector.getMetrics().totalFailures : 0
+          }
         };
       },
 
@@ -519,8 +639,56 @@ const harnessRangerPlugin = {
       getHealthChecker() {
         return healthChecker;
       },
+
+      getEvolutionStatus() {
+        return evolutionManager.getStatus();
+      },
+
+      async getActiveArtifactVersion(host, artifactId, sessionId = null) {
+        if (sessionId) {
+          return (await evolutionManager.resolveArtifact(host, artifactId, sessionId))?.version ?? null;
+        }
+        return (await evolutionManager.store.getPointers(host, artifactId)).stable;
+      },
+
+      getEvolutionPointers(host, artifactId) {
+        return evolutionManager.store.getPointers(host, artifactId);
+      },
+
+      listEvolutionCandidates(filters = {}) {
+        return evolutionManager.store.listCandidates(filters);
+      },
+
+      evaluateEvolutionCandidate(candidateId, metrics) {
+        return evolutionManager.evaluateCandidate(candidateId, metrics);
+      },
+
+      startEvolutionCanary(candidateId, metrics) {
+        return evolutionManager.startCanary(candidateId, metrics);
+      },
+
+      promoteEvolutionCanary(host, artifactId, metrics) {
+        return evolutionManager.promoteCanary(host, artifactId, metrics);
+      },
+
+      rollbackEvolution(host, artifactId, version) {
+        return evolutionManager.store.rollback(host, artifactId, version);
+      },
+
+      async getEvolvedToolDescriptions(sessionId) {
+        const descriptions = {};
+        for (const tool of toolRegistry.listTools()) {
+          const candidate = await evolutionManager.resolveArtifact(
+            'openclaw',
+            `tool_description:${tool.name}`,
+            sessionId
+          );
+          descriptions[tool.name] = candidate?.content ?? tool.description ?? '';
+        }
+        return descriptions;
+      }
     });
-  },
+  }
 };
 
 // =========================================================================

@@ -1,4 +1,10 @@
 node_modules/
 .claude/
 .test-sessions/
+.test-sections/
 *.tgz
+.evolution/
+.openclaw/evolution/
+__pycache__/
+*.pyc
+dist/

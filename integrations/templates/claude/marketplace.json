@@ -1,0 +1,5 @@
+{
+  "name": "harness-ranger",
+  "owner": { "name": "Synchronic1" },
+  "plugins": [{ "name": "harness-ranger", "source": "./plugins/harness-ranger", "description": "Evidence-gated harness artifact evolution", "version": "__VERSION__" }]
+}

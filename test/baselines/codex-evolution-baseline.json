@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 2,
+  "capturedAt": "2026-07-20T22:51:45.2014425Z",
+  "purpose": "Informational regression baseline for test/codex-evolution.test.js",
+  "source": {
+    "testFile": "test/codex-evolution.test.js",
+    "testFileSha256": "7ef6cb7f7b1671db304a703ab4922a0f86348317831d8e2c078e41f4d64998c4",
+    "basedOnCommit": "3f214f115a1b4cdf24fb6226610a35d860a45812",
+    "testFileCommitDate": "2026-07-20T15:32:04-07:00",
+    "repositoryVersion": "0.5.0"
+  },
+  "environment": {
+    "os": "Windows 11",
+    "node": "v24.11.0",
+    "npm": "11.10.0"
+  },
+  "commands": {
+    "focused": "node --test test/codex-evolution.test.js",
+    "coverage": "node --test --experimental-test-coverage test/codex-evolution.test.js",
+    "repository": "npm test"
+  },
+  "results": {
+    "focused": {
+      "tests": 102,
+      "suites": 21,
+      "passed": 102,
+      "failed": 0,
+      "skipped": 0
+    },
+    "repository": {
+      "tests": 628,
+      "suites": 169,
+      "passed": 628,
+      "failed": 0,
+      "skipped": 0
+    },
+    "focusedImportGraphCoverage": {
+      "linesPercent": 63.16,
+      "branchesPercent": 50.9,
+      "functionsPercent": 44.48
+    }
+  },
+  "interpretation": {
+    "enforceAsGate": false,
+    "measuresRealCodexPerformance": false,
+    "hasCalibratedHostRunnerOutcomes": false,
+    "hasLiveCanaryOutcomes": false,
+    "notes": [
+      "Coverage includes every module imported by the focused test, not only evolution code.",
+      "Durations are intentionally excluded because a single local timing sample is not a stable performance baseline.",
+      "A behavioral baseline requires paired task IDs, calibrated grader outcomes, tokens, cost, latency, and safety labels from a real Codex runner."
+    ]
+  }
+}

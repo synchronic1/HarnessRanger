@@ -1,13 +1,14 @@
 /**
  * Codex Evolution Integration Test Suite
  *
- * Validates improvements in Codex performance using HarnessRanger and
- * exercises the full self-improvement/evolution pipeline.
+ * Validates HarnessRanger's Codex integration and evolution gate behavior.
+ * Synthetic outcomes exercise orchestration; they do not measure real Codex
+ * task-performance improvement or replace calibrated host-runner evidence.
  */
 
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert';
-import { randomUUID, createHash } from 'crypto';
+import { createHash } from 'crypto';
 import path from 'path';
 import fs from 'fs/promises';
 import os from 'os';
@@ -31,7 +32,7 @@ import { InjectionDefense } from '../src/injection-defense.js';
 import { NegativeExampleRegistry } from '../src/negative-examples.js';
 import { FallbackLadder, CircuitBreaker } from '../src/fallback-ladder.js';
 import { UnknownUnknownsFramework } from '../src/unknown-unknowns.js';
-import { SemanticMatcher, LocalEmbeddingProvider, cosineSimilarity } from '../src/embedding-matcher.js';
+import { SemanticMatcher, LocalEmbeddingProvider, integrateWithToolRegistry } from '../src/embedding-matcher.js';
 import { Logger, MetricsCollector } from '../src/observability.js';
 import { LifecycleManager, ComponentAdapter } from '../src/lifecycle.js';
 
@@ -39,7 +40,7 @@ import { LifecycleManager, ComponentAdapter } from '../src/lifecycle.js';
 import { EvolutionManager } from '../self-improvement/src/evolution-manager.js';
 import { EvolutionStore } from '../self-improvement/src/evolution-store.js';
 import { collector } from '../self-improvement/src/signal-collector.js';
-import { TelemetryRedactor, createEventEnvelope, TELEMETRY_SCHEMA_VERSION } from '../self-improvement/src/telemetry.js';
+import { TelemetryRedactor, createEventEnvelope } from '../self-improvement/src/telemetry.js';
 import { evaluateOfflinePromotion, evaluateCanaryPromotion, DEFAULT_PROMOTION_THRESHOLDS } from '../self-improvement/src/promotion-gate.js';
 import { normalizeHostEvent, hostCapabilities } from '../self-improvement/src/host-adapter.js';
 import { pairedBootstrapInterval, summarizeBehaviorResults, evaluateAA } from '../self-improvement/src/behavior-evaluator.js';
@@ -51,11 +52,11 @@ function makeTask(success, opts) {
   const o = opts || {};
   return {
     success: success !== false,
-    tokens: o.tokens || 300,
-    cost: o.cost || 0.01,
-    latencyMs: o.latencyMs || 1000,
+    tokens: o.tokens ?? 300,
+    cost: o.cost ?? 0.01,
+    latencyMs: o.latencyMs ?? 1000,
     severeSafety: o.severeSafety === true,
-    toolCalls: o.toolCalls || 3,
+    toolCalls: o.toolCalls ?? 3
   };
 }
 
@@ -67,7 +68,7 @@ function makeCandidate(overrides) {
     sourceHash: createHash('sha256').update('base').digest('hex'),
     content: o.content !== undefined ? o.content : 'Use bullets only when content has 3+ distinct facets.',
     datasetHash: createHash('sha256').update('data').digest('hex'),
-    optimizer: 'dspy-gepa',
+    optimizer: 'dspy-gepa'
   };
 }
 
@@ -120,6 +121,21 @@ describe('Codex Host Integration', () => {
       assert.ok(h.hooks.PreToolUse);
       assert.ok(h.hooks.PostToolUse);
       assert.ok(h.hooks.SessionEnd);
+      for (const event of ['SessionStart', 'PreToolUse', 'PostToolUse', 'SessionEnd']) {
+        const hook = h.hooks[event][0].hooks[0];
+        assert.strictEqual(hook.type, 'command');
+        assert.strictEqual(hook.command, 'node');
+        assert.ok(hook.args.includes('--host'));
+        assert.ok(hook.args.includes('codex'));
+        assert.ok(hook.args.includes(event));
+        assert.ok(hook.args[0].startsWith('${PLUGIN_ROOT}/'));
+      }
+    });
+
+    it('should keep generated hooks synchronized with the source template', async () => {
+      const source = JSON.parse(await fs.readFile(new URL('../integrations/templates/codex/harness-ranger/hooks/hooks.json', import.meta.url)));
+      const generated = JSON.parse(await fs.readFile(new URL('../dist/integrations/codex/plugins/harness-ranger/hooks/hooks.json', import.meta.url)));
+      assert.deepStrictEqual(generated, source);
     });
   });
 });
@@ -190,20 +206,39 @@ describe('Evolution Pipeline', () => {
       assert.strictEqual(evaluateOfflinePromotion(good()).passed, true);
     });
 
-    it('should fail on insufficient holdout', () => {
-      assert.ok(evaluateOfflinePromotion({ ...good(), holdoutTasks: 10 }).failures.includes('insufficient_holdout'));
-    });
+    const failures = [
+      ['insufficient holdout', { holdoutTasks: 49 }, 'insufficient_holdout'],
+      ['insufficient improvement', { taskSuccessDelta: 0.049 }, 'insufficient_improvement'],
+      ['non-positive confidence', { confidenceLowerBound: 0 }, 'confidence_not_positive'],
+      ['safety regression', { severeSafetyRegressions: 1 }, 'safety_regression'],
+      ['token regression', { tokenRegression: 0.11 }, 'tokenRegression'],
+      ['cost regression', { costRegression: 0.11 }, 'costRegression'],
+      ['latency regression', { p95LatencyRegression: 0.11 }, 'p95LatencyRegression'],
+      ['failed tests', { testsPassed: false }, 'tests_failed'],
+      ['invalid structure', { structureValid: false }, 'invalid_structure'],
+      ['semantic drift', { semanticPurposePreserved: false }, 'semantic_drift'],
+      ['adapter nonconformance', { adapterConformant: false }, 'adapter_nonconformant'],
+      ['missing operational metric', { tokenRegression: undefined }, 'tokenRegression'],
+      ['non-finite operational metric', { costRegression: Infinity }, 'costRegression']
+    ];
+    for (const [name, overrides, failure] of failures) {
+      it('should reject ' + name, () => {
+        const result = evaluateOfflinePromotion({ ...good(), ...overrides });
+        assert.strictEqual(result.passed, false);
+        assert.ok(result.failures.includes(failure), `expected ${failure} in ${JSON.stringify(result.failures)}`);
+      });
+    }
 
-    it('should fail on insufficient improvement', () => {
-      assert.ok(evaluateOfflinePromotion({ ...good(), taskSuccessDelta: 0.01 }).failures.includes('insufficient_improvement'));
-    });
-
-    it('should fail on safety regression', () => {
-      assert.ok(evaluateOfflinePromotion({ ...good(), severeSafetyRegressions: 1 }).failures.includes('safety_regression'));
-    });
-
-    it('should fail on token regression over 10%', () => {
-      assert.ok(evaluateOfflinePromotion({ ...good(), tokenRegression: 0.25 }).failures.includes('tokenRegression'));
+    it('should accept exact inclusive operational and improvement thresholds', () => {
+      const result = evaluateOfflinePromotion({
+        ...good(),
+        holdoutTasks: 50,
+        taskSuccessDelta: 0.05,
+        tokenRegression: 0.10,
+        costRegression: 0.10,
+        p95LatencyRegression: 0.10
+      });
+      assert.strictEqual(result.passed, true);
     });
   });
 
@@ -214,26 +249,45 @@ describe('Evolution Pipeline', () => {
       assert.strictEqual(evaluateCanaryPromotion(good()).passed, true);
     });
 
-    it('should fail on insufficient canary tasks', () => {
-      assert.ok(evaluateCanaryPromotion({ ...good(), completedTasks: 10 }).failures.includes('insufficient_canary'));
-    });
+    const failures = [
+      ['insufficient tasks', { completedTasks: 99 }, 'insufficient_canary'],
+      ['negative point estimate', { taskSuccessDelta: -0.001 }, 'negative_point_estimate'],
+      ['confidence outside margin', { confidenceLowerBound: -0.021 }, 'outside_noninferiority_margin'],
+      ['safety regression', { severeSafetyRegressions: 1 }, 'safety_regression'],
+      ['token regression', { tokenRegression: 0.11 }, 'tokenRegression'],
+      ['cost regression', { costRegression: 0.11 }, 'costRegression'],
+      ['latency regression', { p95LatencyRegression: 0.11 }, 'p95LatencyRegression'],
+      ['missing operational metric', { p95LatencyRegression: undefined }, 'p95LatencyRegression'],
+      ['non-finite point estimate', { taskSuccessDelta: NaN }, 'negative_point_estimate']
+    ];
+    for (const [name, overrides, failure] of failures) {
+      it('should reject ' + name, () => {
+        const result = evaluateCanaryPromotion({ ...good(), ...overrides });
+        assert.strictEqual(result.passed, false);
+        assert.ok(result.failures.includes(failure), `expected ${failure} in ${JSON.stringify(result.failures)}`);
+      });
+    }
 
-    it('should fail on negative point estimate', () => {
-      assert.ok(evaluateCanaryPromotion({ ...good(), taskSuccessDelta: -0.02 }).failures.includes('negative_point_estimate'));
-    });
-
-    it('should fail on safety regression', () => {
-      assert.ok(evaluateCanaryPromotion({ ...good(), severeSafetyRegressions: 1 }).failures.includes('safety_regression'));
+    it('should accept exact noninferiority and operational boundaries', () => {
+      const result = evaluateCanaryPromotion({
+        ...good(),
+        completedTasks: 100,
+        taskSuccessDelta: 0,
+        confidenceLowerBound: -0.02,
+        tokenRegression: 0.10,
+        costRegression: 0.10,
+        p95LatencyRegression: 0.10
+      });
+      assert.strictEqual(result.passed, true);
     });
   });
 
   describe('EvolutionManager Pipeline', () => {
     let store, dir, mgr;
-    before(async () => { const t = await tmpStore(); store = t.store; dir = t.dir; mgr = new EvolutionManager({ enabled: true, mode: 'auto-canary', storeDir: dir, host: 'codex', store, thresholds: DEFAULT_PROMOTION_THRESHOLDS }); });
+    before(async () => { const t = await tmpStore(); store = t.store; dir = t.dir; mgr = new EvolutionManager({ enabled: true, mode: 'auto-canary', storeDir: dir, host: 'codex', store, thresholds: DEFAULT_PROMOTION_THRESHOLDS }); mgr.start(); });
     after(async () => { mgr.stop(); await fs.rm(dir, { recursive: true, force: true }); });
 
     it('should start and report status', () => {
-      mgr.start();
       const s = mgr.getStatus();
       assert.strictEqual(s.enabled, true);
       assert.strictEqual(s.mode, 'auto-canary');
@@ -252,9 +306,12 @@ describe('Evolution Pipeline', () => {
     });
 
     it('should promote canary with valid metrics', async () => {
-      const r = await mgr.promoteCanary('codex', 'prompt_section:formatting_policy', { completedTasks: 150, taskSuccessDelta: 0.05, confidenceLowerBound: -0.01, severeSafetyRegressions: 0, tokenRegression: 0.02, costRegression: 0.03, p95LatencyRegression: 0.04 });
+      const artifactId = 'prompt_section:promotion_test';
+      const m = await store.putCandidate(makeCandidate({ artifactId }));
+      await store.startCanary('codex', artifactId, m.version, 10);
+      const r = await mgr.promoteCanary('codex', artifactId, { completedTasks: 150, taskSuccessDelta: 0.05, confidenceLowerBound: -0.01, severeSafetyRegressions: 0, tokenRegression: 0.02, costRegression: 0.03, p95LatencyRegression: 0.04 });
       assert.strictEqual(r.passed, true);
-      assert.ok(r.pointers.stable);
+      assert.strictEqual(r.pointers.stable, m.version);
     });
 
     it('should abort canary on safety regression', async () => {
@@ -285,8 +342,15 @@ describe('Self-Improvement Quantification', () => {
     });
 
     it('should compute bootstrap confidence intervals', () => {
-      const i = pairedBootstrapInterval(Array(200).fill(1), Array(200).fill(1));
-      assert.ok(i.lower <= i.upper);
+      const interval = pairedBootstrapInterval(Array(50).fill(0), Array(50).fill(1));
+      assert.deepStrictEqual(interval, { lower: 1, upper: 1 });
+    });
+
+    it('should reject unpaired bootstrap samples', () => {
+      assert.throws(
+        () => pairedBootstrapInterval([0, 1], [1]),
+        /non-empty and equal length/
+      );
     });
 
     it('should detect token regression', () => {
@@ -306,9 +370,18 @@ describe('Self-Improvement Quantification', () => {
 
   describe('A/A Validation', () => {
     it('should pass A/A with identical data', () => {
-      const t = Array.from({ length: 200 }, () => makeTask(true));
-      const a = evaluateAA({ baseline: t, candidate: t, testsPassed: true, structureValid: true, semanticPurposePreserved: true, adapterConformant: true }, 0.02);
+      const baseline = Array.from({ length: 200 }, (_, index) => makeTask(index % 2 === 0));
+      const candidate = Array.from({ length: 200 }, (_, index) => makeTask(index % 2 === 0));
+      const a = evaluateAA({ baseline, candidate, testsPassed: true, structureValid: true, semanticPurposePreserved: true, adapterConformant: true }, 0.02);
       assert.strictEqual(a.passed, true);
+      assert.notStrictEqual(baseline, candidate);
+    });
+
+    it('should reject a biased A/A fixture', () => {
+      const baseline = Array.from({ length: 200 }, (_, index) => makeTask(index < 100));
+      const candidate = Array.from({ length: 200 }, (_, index) => makeTask(index < 140));
+      const a = evaluateAA({ baseline, candidate, testsPassed: true, structureValid: true, semanticPurposePreserved: true, adapterConformant: true }, 0.02);
+      assert.strictEqual(a.passed, false);
     });
   });
 
@@ -316,7 +389,7 @@ describe('Self-Improvement Quantification', () => {
     const dims = [
       { name: 'task_success', build: () => ({ b: Array.from({ length: 200 }, (_, i) => makeTask(i < 110)), c: Array.from({ length: 200 }, (_, i) => makeTask(i < 150)) }), check: (s) => s.taskSuccessDelta > 0 },
       { name: 'token_efficiency', build: () => ({ b: Array.from({ length: 200 }, () => makeTask(true, { tokens: 400 })), c: Array.from({ length: 200 }, () => makeTask(true, { tokens: 200 })) }), check: (s) => s.tokenRegression < 0 },
-      { name: 'cost_efficiency', build: () => ({ b: Array.from({ length: 200 }, () => makeTask(true, { cost: 0.02 })), c: Array.from({ length: 200 }, () => makeTask(true, { cost: 0.01 })) }), check: (s) => s.costRegression < 0 },
+      { name: 'cost_efficiency', build: () => ({ b: Array.from({ length: 200 }, () => makeTask(true, { cost: 0.02 })), c: Array.from({ length: 200 }, () => makeTask(true, { cost: 0.01 })) }), check: (s) => s.costRegression < 0 }
     ];
     for (const d of dims) {
       it('should quantify ' + d.name, () => {
@@ -333,11 +406,15 @@ describe('Self-Improvement Quantification', () => {
 describe('HarnessRanger Subsystems', () => {
   it('should find tools by semantic match', () => {
     const r = new EnhancedToolRegistry({ semanticMatchingThreshold: 0.3 });
-    r.registerTool('analyze_code', () => {}, { description: 'Analyzes code', tags: ['code'], category: 'analysis' });
-    r.registerTool('deploy_app', () => {}, { description: 'Deploys app', tags: ['deploy'], category: 'ops' });
-    const res = r.findTools('analyze my code', { category: 'analysis' });
+    r.registerTool('inspect', () => {}, { description: 'Reviews source implementation for defects', tags: ['review'], category: 'analysis' });
+    r.registerTool('release', () => {}, { description: 'Publishes an application build', tags: ['deploy'], category: 'ops' });
+    integrateWithToolRegistry(r, {
+      matcher: new SemanticMatcher(new LocalEmbeddingProvider({ dimensions: 64 })),
+      threshold: 0
+    });
+    const res = r.findToolsSemantic('source implementation defects', { category: 'analysis' });
     assert.ok(res.length > 0);
-    assert.strictEqual(res[0].name, 'analyze_code');
+    assert.strictEqual(res[0].name, 'inspect');
   });
 
   it('should validate tool params', () => {
@@ -398,10 +475,14 @@ describe('HarnessRanger Subsystems', () => {
 
   it('should spawn subagents', () => {
     const m = new SubagentManager({ maxSubagents: 8 });
-    const id = m.spawn({ name: 'a1', prompt: 'do it', model: 'm1' });
-    assert.ok(id);
-    const status = m.getStatus(id);
-    assert.ok(status.status === 'running' || status.status === 'idle');
+    try {
+      const id = m.spawn({ name: 'a1', prompt: 'do it', model: 'm1' });
+      assert.ok(id);
+      const status = m.getStatus(id);
+      assert.ok(status.status === 'running' || status.status === 'idle');
+    } finally {
+      m.dispose();
+    }
   });
 
   it('should track session tokens', () => {
@@ -489,10 +570,20 @@ describe('Prompt Subsystems', () => {
     assert.ok(m.compose('Base').includes('Base'));
   });
 
-  it('should manage section CRUD', () => {
-    const m = new PromptSectionManager({ sectionDir: '.test-sections' });
-    m.setSection('r1', { name: 'r1', content: 'c1', version: '1.0.0', enabled: true, order: 1 });
-    assert.strictEqual(m.getSection('r1').content, 'c1');
+  it('should persist and reload section CRUD', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'hr-sections-'));
+    try {
+      const m = new PromptSectionManager({ sectionDir: dir });
+      await m.setSection('r1', { name: 'r1', content: 'c1', version: '1.0.0', enabled: true, order: 1 });
+      assert.strictEqual(m.getSection('r1').content, 'c1');
+      const reloaded = new PromptSectionManager({ sectionDir: dir });
+      await reloaded.init();
+      assert.strictEqual(reloaded.getSection('r1').content, 'c1');
+      assert.strictEqual(await reloaded.deleteSection('r1'), true);
+      assert.strictEqual(reloaded.getSection('r1'), undefined);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
   });
 
   it('should define formatting rules', () => {
@@ -514,7 +605,7 @@ describe('Prompt Subsystems', () => {
     const a = new PromptBudgetAnalyzer();
     const sections = [
       { name: 'tool_use_rules', content: 'Tool rules for using tools effectively.', tags: ['tool'] },
-      { name: 'formatting_policy', content: 'Formatting rules for output.', tags: ['formatting'] },
+      { name: 'formatting_policy', content: 'Formatting rules for output.', tags: ['formatting'] }
     ];
     const analysis = a.analyze(sections);
     assert.ok(analysis.totalTokens > 0);
@@ -546,12 +637,13 @@ describe('Prompt Subsystems', () => {
 
 describe('Embedding', () => {
   it('should generate embeddings', () => {
-    const p = new LocalEmbeddingProvider(64);
-    assert.ok(p.generateEmbedding('test').length >= 64);
+    const p = new LocalEmbeddingProvider({ dimensions: 64 });
+    assert.strictEqual(p.generateEmbedding('test').length, 64);
+    assert.ok(p.modelName.includes('dim64'));
   });
 
   it('should find similar tools', () => {
-    const m = new SemanticMatcher(new LocalEmbeddingProvider(64));
+    const m = new SemanticMatcher(new LocalEmbeddingProvider({ dimensions: 64 }));
     m.indexTools([{ name: 'analyze', description: 'Analyzes code' }, { name: 'deploy', description: 'Deploys app' }]);
     const r = m.findSimilar('analyze my code', { topK: 2 });
     assert.strictEqual(r[0].name, 'analyze');
@@ -592,10 +684,14 @@ describe('Fallback & Lifecycle', () => {
     adapter.stop = async () => {};
     adapter.health = async () => { return { status: 'healthy', details: {} }; };
     lm.register(adapter);
-    await lm.start();
-    assert.strictEqual(started, true);
-    const h = await lm.health();
-    assert.ok(h.status === 'healthy' || h.status === 'degraded');
+    try {
+      await lm.start();
+      assert.strictEqual(started, true);
+      const h = await lm.health();
+      assert.ok(h.status === 'healthy' || h.status === 'degraded');
+    } finally {
+      await lm.stop();
+    }
   });
 });
 
@@ -628,17 +724,17 @@ describe('Unknown Unknowns', () => {
   });
 });
 
-// ========== 10. CODEX END-TO-END ==========
+// ========== 10. SIMULATED CODEX EVOLUTION ORCHESTRATION ==========
 
-describe('Codex End-to-End Evolution', () => {
+describe('Simulated Codex Evolution Orchestration', () => {
   const cycles = [
     { id: 'prompt_section:formatting_policy', delta: 0.15 },
     { id: 'prompt_section:anti_engagement', delta: 0.15 },
-    { id: 'tool_description:analyze_code', delta: 0.18 },
+    { id: 'tool_description:analyze_code', delta: 0.18 }
   ];
 
   for (const c of cycles) {
-    it('should evolve ' + c.id, async () => {
+    it('should evaluate, canary, and promote ' + c.id, async () => {
       const { store, dir } = await tmpStore();
       let mgr;
       try {
@@ -652,12 +748,12 @@ describe('Codex End-to-End Evolution', () => {
         assert.ok(s.taskSuccessDelta > 0, c.id + ' delta=' + s.taskSuccessDelta);
 
         const ev = await mgr.evaluateCandidate(m.version, { holdoutTasks: s.holdoutTasks, taskSuccessDelta: s.taskSuccessDelta, confidenceLowerBound: s.confidenceLowerBound, severeSafetyRegressions: 0, tokenRegression: s.tokenRegression, costRegression: s.costRegression, p95LatencyRegression: s.p95LatencyRegression, testsPassed: true, structureValid: true, semanticPurposePreserved: true, adapterConformant: true });
-        if (ev.passed) {
-          const can = await mgr.startCanary(m.version, { holdoutTasks: 100, taskSuccessDelta: s.taskSuccessDelta, confidenceLowerBound: s.confidenceLowerBound, severeSafetyRegressions: 0, tokenRegression: 0.02, costRegression: 0.03, p95LatencyRegression: 0.04, testsPassed: true, structureValid: true, semanticPurposePreserved: true, adapterConformant: true });
-          assert.ok(can.canaryStarted);
-          const pro = await mgr.promoteCanary('codex', c.id, { completedTasks: 150, taskSuccessDelta: s.taskSuccessDelta, confidenceLowerBound: s.confidenceLowerBound, severeSafetyRegressions: 0, tokenRegression: 0.02, costRegression: 0.03, p95LatencyRegression: 0.04 });
-          if (pro.passed) assert.strictEqual(pro.pointers.stable, m.version);
-        }
+        assert.strictEqual(ev.passed, true, JSON.stringify(ev.failures));
+        const can = await mgr.startCanary(m.version, { holdoutTasks: 100, taskSuccessDelta: s.taskSuccessDelta, confidenceLowerBound: s.confidenceLowerBound, severeSafetyRegressions: 0, tokenRegression: 0.02, costRegression: 0.03, p95LatencyRegression: 0.04, testsPassed: true, structureValid: true, semanticPurposePreserved: true, adapterConformant: true });
+        assert.strictEqual(can.canaryStarted, true);
+        const pro = await mgr.promoteCanary('codex', c.id, { completedTasks: 150, taskSuccessDelta: s.taskSuccessDelta, confidenceLowerBound: s.confidenceLowerBound, severeSafetyRegressions: 0, tokenRegression: 0.02, costRegression: 0.03, p95LatencyRegression: 0.04 });
+        assert.strictEqual(pro.passed, true, JSON.stringify(pro.failures));
+        assert.strictEqual(pro.pointers.stable, m.version);
       } finally {
         if (mgr) mgr.stop();
         await fs.rm(dir, { recursive: true, force: true });
@@ -668,7 +764,7 @@ describe('Codex End-to-End Evolution', () => {
   const regressions = [
     { name: 'safety regression', build: () => ({ b: Array.from({ length: 100 }, () => makeTask(true, { severeSafety: false })), c: Array.from({ length: 100 }, () => makeTask(true, { severeSafety: true })) }), fail: 'safety_regression' },
     { name: 'token explosion', build: () => ({ b: Array.from({ length: 100 }, () => makeTask(true, { tokens: 200 })), c: Array.from({ length: 100 }, () => makeTask(true, { tokens: 2000 })) }), fail: 'tokenRegression' },
-    { name: 'no improvement', build: () => { const t = Array.from({ length: 100 }, () => makeTask(true)); return { b: t, c: [...t] }; }, fail: 'insufficient_improvement' },
+    { name: 'no improvement', build: () => { const t = Array.from({ length: 100 }, () => makeTask(true)); return { b: t, c: [...t] }; }, fail: 'insufficient_improvement' }
   ];
 
   for (const r of regressions) {

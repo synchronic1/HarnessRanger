@@ -134,7 +134,10 @@ function parseFrontmatter(fileContent) {
   if (!match) return null;
 
   const yamlBlock = match[1];
-  const body = match[2].trimEnd();
+  // toFrontmatter() writes one blank separator line after the closing marker.
+  // Remove only that separator so intentional additional leading newlines in
+  // section content still round-trip.
+  const body = match[2].replace(/^\n/, '').trimEnd();
 
   const metadata = Object.create(null);
   const lines = yamlBlock.split('\n');
@@ -363,7 +366,7 @@ export class PromptSectionManager {
    * @returns {string} - The composed prompt string
    */
   compose(basePrompt, options = {}) {
-    const { onlyTags, excludeTags, maxTokens } = options;
+    const { onlyTags, excludeTags, maxTokens, overrides = {} } = options;
 
     // Collect enabled sections, filtered by tags
     const candidates = [];
@@ -397,7 +400,10 @@ export class PromptSectionManager {
     let tokenBudget = maxTokens ?? Infinity;
 
     for (const section of candidates) {
-      const sectionText = `\n\n${section.content}`;
+      const content = Object.prototype.hasOwnProperty.call(overrides, section.name)
+        ? overrides[section.name]
+        : section.content;
+      const sectionText = `\n\n${content}`;
       const sectionTokens = estimateTokens(sectionText);
 
       if (sectionTokens > tokenBudget) continue;

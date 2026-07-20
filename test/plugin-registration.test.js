@@ -9,12 +9,14 @@
 
 import { describe, it, before } from 'node:test';
 import assert from 'node:assert';
+import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
 import plugin from '../index.js';
 import { checkCommand } from '../src/command-safety.js';
 import { PermissionContext } from '../src/permission-context.js';
 import { SubagentManager } from '../src/subagent-manager.js';
+import { EvolutionStore } from '../self-improvement/src/evolution-store.js';
 
 describe('plugin registration (index.js)', () => {
   let svc;
@@ -95,6 +97,51 @@ describe('config normalization (permission-context)', () => {
     const pc = new PermissionContext({ restrictedResources: { toolX: ['/allowed'] } });
     assert.deepStrictEqual(pc.restrictedResources.get('toolX'), ['/allowed']);
     pc.dispose();
+  });
+});
+
+describe('self-improvement artifact integration', () => {
+  it('applies a versioned prompt candidate only to fresh assigned sessions', async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'hr-evolution-regtest-'));
+    try {
+      const storeDir = path.join(tmpDir, 'evolution');
+      const store = new EvolutionStore({ rootDir: storeDir });
+      const candidate = await store.putCandidate({
+        host: 'openclaw',
+        artifactId: 'prompt_section:formatting_policy',
+        sourceHash: 'baseline-hash',
+        content: 'CANARY_FORMATTING_POLICY'
+      });
+      await store.updatePointers('openclaw', 'prompt_section:formatting_policy', { stable: candidate.version });
+
+      let service;
+      const api = {
+        pluginConfig: {
+          sessionDir: path.join(tmpDir, 'sessions'),
+          selfImprovement: {
+            enabled: true,
+            mode: 'auto-canary',
+            storeDir,
+            retentionDays: 30,
+            canaryPercent: 10
+          }
+        },
+        logger: { info: () => {}, warn: () => {}, error: () => {} },
+        on: () => {},
+        registerService: (registered) => { service = registered; }
+      };
+      plugin.register(api);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      const composed = await service.composeSystemPrompt('BASE', { sessionId: 'canary-session' });
+      assert.ok(composed.includes('CANARY_FORMATTING_POLICY'));
+      assert.strictEqual(
+        service.getEvolutionStatus().mode,
+        'auto-canary'
+      );
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
   });
 });
 

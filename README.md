@@ -5,6 +5,9 @@ A production-ready plugin implementing advanced harness patterns from Claude Cod
 - **Permission-Aware Tool Execution**
 - **Token-Aware Session Management** with intelligent compaction
 - **Structured Streaming Responses** with event pipeline
+- **Evidence-Gated Artifact Evolution** with redacted telemetry, immutable candidates, host-specific evaluation, canary promotion, and rollback
+
+The self-improvement subsystem is disabled by default and only evolves allowlisted text artifacts. See the [feature guide](./self-improvement/README.md) for its safety model, setup, CLI, service API, and host adapters.
 
 ## Architecture
 
@@ -15,12 +18,34 @@ harness-ranger/
 │   ├── permission-context.js   # Permission-aware execution gating
 │   ├── session-manager.js      # Token-aware session persistence
 │   └── streaming-responses.js  # Structured event streaming pipeline
+├── self-improvement/            # Evidence-gated text-artifact evolution
 ├── index.js                     # Plugin entrypoint & lifecycle hooks
 ├── package.json
 └── README.md
 ```
 
 ## Installation
+
+### Automatic harness setup
+
+The npm package contains native bundles for OpenClaw, Claude Code, Codex, and Hermes. Run the explicit setup command after installation; npm installation itself never modifies harness configuration.
+
+```powershell
+npx @synchronic1/harness-ranger setup
+```
+
+When one harness is detected, `--auto` selects it. When several are detected, choose interactively or pass `--target`/`--all`:
+
+```powershell
+npx @synchronic1/harness-ranger setup --auto
+npx @synchronic1/harness-ranger setup --target claude --scope user
+npx @synchronic1/harness-ranger setup --target codex --scope project --dry-run
+npx @synchronic1/harness-ranger setup --all
+```
+
+Use `detect --json`, `status`, and `uninstall --target <host>` for automation and lifecycle management. OpenClaw supports user scope only; project-scoped Hermes plugins require `HERMES_ENABLE_PROJECT_PLUGINS=1`. Setup never restarts a harness unless `--restart` is supplied.
+
+### Manual OpenClaw setup
 
 1. Clone or copy to `~/.openclaw/plugins/harness-ranger`
 
@@ -193,6 +218,8 @@ for await (const event of plugin.streamResponse(generator, context)) {
 npm test                  # Run unit tests
 npm run lint             # Check code style
 npm run build            # Build TypeScript (if enabled)
+npm run build:release    # Generate and validate all harness bundles
+npm run lint:release     # Lint release-owned JavaScript
 ```
 
 ## CI/CD
@@ -212,6 +239,20 @@ GitHub Actions workflows included:
 - `registerTool(name, handler, metadata)` - Register custom tool
 - `streamResponse(generator, context)` - Stream with structured events
 - `getStatus()` - Get plugin metrics and status
+
+### Evolution Service Methods
+
+- `getEvolutionStatus()` - Inspect feature mode and lifecycle state
+- `getActiveArtifactVersion(host, artifactId, sessionId?)` - Resolve stable or session-sticky versions
+- `getEvolutionPointers(host, artifactId)` - Inspect stable, canary, and rollback pointers
+- `listEvolutionCandidates(filters)` - List immutable candidate manifests
+- `evaluateEvolutionCandidate(version, metrics)` - Apply offline evidence gates
+- `startEvolutionCanary(version, metrics)` - Start a passing fresh-session canary
+- `promoteEvolutionCanary(host, artifactId, metrics)` - Promote after live evidence passes
+- `rollbackEvolution(host, artifactId, version?)` - Restore a prior stable version
+- `getEvolvedToolDescriptions(sessionId)` - Resolve versioned tool descriptions
+
+Full configuration and examples are in the [evidence-gated evolution guide](./self-improvement/README.md).
 
 ### Tool Registry
 
@@ -252,6 +293,10 @@ GitHub Actions workflows included:
 3. Run `npm test && npm run lint`
 4. Push and create a PR
 5. CI/CD pipeline runs automatically with code review feedback
+
+### Agent contributors
+
+Coding agents must read the repository-level [AGENTS.md](./AGENTS.md). Changes under `self-improvement/` must also follow the scoped [self-improvement agent instructions](./self-improvement/AGENTS.md), which define the telemetry, evidence, promotion, rollback, dependency, and validation invariants for this feature.
 
 ## License
 

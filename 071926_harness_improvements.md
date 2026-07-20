@@ -618,6 +618,31 @@ Bottom line: the plan's structure and ordering are sound, its total of ~6–8 we
 Scaffolded the self-improvement subsystem under self-improvement/. All new tests pass.
 
 What was created
+
+---
+
+## Self-Improvement Scaffold Update
+
+The self-improvement subsystem now exists in [self-improvement/](self-improvement/). It is intentionally isolated from the main plugin so another agent can handle the wiring pass without collapsing the scaffold and the integration work into the same change set.
+
+### Added Components
+
+- [self-improvement/src/evolution-logger.js](self-improvement/src/evolution-logger.js) for append-only trajectory logging.
+- [self-improvement/src/signal-collector.js](self-improvement/src/signal-collector.js) for runtime signal fan-out.
+- [self-improvement/src/evolution-annotator.js](self-improvement/src/evolution-annotator.js) for hook-driven trajectory capture.
+- [self-improvement/src/artifact-registry.js](self-improvement/src/artifact-registry.js) for prompt sections, tool descriptions, and negative examples.
+- [self-improvement/src/constraint-runner.js](self-improvement/src/constraint-runner.js) for the hard `npm test` gate.
+- [self-improvement/python-optimizer/openclaw_adapter.py](self-improvement/python-optimizer/openclaw_adapter.py) plus the `evolve_artifact.py` and `batch_evolve.py` entry points for the external DSPy/GEPA bridge.
+- [self-improvement/README.md](self-improvement/README.md) documenting the wiring contract for the next agent.
+
+### Validation
+
+- `node --test self-improvement/test/**/*.test.js` passes.
+- The scaffold is file-based and non-invasive; no wiring changes were made in `index.js` yet.
+
+### Next Handoff
+
+The remaining work is the wiring pass: connect the signal collector into `index.js`, thread the annotator into the live hooks, and feed real OpenClaw session events into the self-improvement pipeline.
 Path	Purpose
 self-improvement/src/index.js	Public API surface for the wiring agent
 self-improvement/src/evolution-logger.js	Append-only JSONL trajectory writer
@@ -642,3 +667,274 @@ Added 10 tests covering the logger, signal collector, artifact registry, and con
 Note for the wiring agent
 The README documents exactly what the next agent needs to do in index.js and the subsystems: instantiate EvolutionAnnotator, import collector from signal-collector.js, and emit permission_decision, token_compaction, silent_failure, and session_end signals at the right lifecycle
 
+CODEX REVIEW OF SELF IMPROVEMENT
+
+  # Evidence-Gated Self-Improvement Integration
+
+  ## Summary
+
+  - Do not wire the current self-improvement/ scaffold into production. As written, it is not a functional
+    improvement:
+      - optimize_text() merely appends an “[Evolved]” sentence; it never calls DSPy or GEPA.
+      - Telemetry records tool names and success/error labels, not the original task, expected behavior, or causal
+        artifact version. These are not usable fitness signals.
+
+      - The test gate tests the unchanged repository, not the candidate’s behavior.
+      - Tool-description evolution is advertised but unsupported by the Python loader and skipped by batch evolution.
+      - Concurrent identical tool calls can be incorrectly correlated.
+      - The Windows dry run fails because Python invokes npm instead of npm.cmd.
+      - Raw tool arguments and results risk leaking secrets and treating prompt-injected output as optimizer
+        instructions.
+
+  - The upstream Hermes project also lists tool descriptions, system prompts, code evolution, and continuous
+    automation as planned—not established—and its open audit identifies gameable fitness and missing benchmark gates.
+    Hermes repository (https://github.com/NousResearch/hermes-agent-self-evolution), upstream audit
+    (https://github.com/NousResearch/hermes-agent-self-evolution/issues/33).
+
+  - The underlying technique can become useful only as a controlled evaluation system: versioned text candidates, real
+    task execution, blinded holdouts, causal attribution, canary rollout, and automatic rollback.
+
+  - Build one portable evaluation core with four adapters. OpenClaw, Claude Code, Codex, and Hermes expose different
+    lifecycle contracts; adapters must normalize them rather than sharing OpenClaw payload assumptions. OpenClaw hooks
+    (https://docs.openclaw.ai/plugins/hooks), Claude Code hooks (https://code.claude.com/docs/en/hooks), Hermes plugin
+    hooks (https://github.com/NousResearch/hermes-agent/blob/main/website/docs/guides/build-a-hermes-plugin.md). Codex
+    support must include capability detection because current tool-hook coverage is incomplete. Codex hook coverage
+    issue (https://github.com/openai/codex/issues/20204).
+
+  ## Implementation Changes
+
+  ### 1. Replace the scaffold with an evidence pipeline
+
+  - Keep the runtime collector dependency-free and move DSPy/GEPA into an optional, pinned Python environment with a
+    lockfile, configurable interpreter, startup compatibility check, and no import during normal plugin registration.
+
+  - Replace the singleton’s informal payloads with a versioned event envelope containing:
+      - host, run ID, session pseudonym, native tool-call ID, event type, timestamp;
+      - active artifact IDs and immutable version hashes;
+      - sanitized task/outcome fields, latency, token/cost measurements, and outcome-label provenance.
+
+  - Write one producer-specific JSONL spool per process to avoid cross-process append races. Validate schemas before
+    persistence and retain records for 30 days by default.
+
+  - Redact before disk or network: allowlist fields, remove credentials and environment values, normalize paths, hash
+    user/session identifiers with a locally stored salt, truncate bounded excerpts, and never retain raw transcripts
+    or unrestricted tool results.
+
+  - Treat telemetry as untrusted data. Delimit it from optimizer instructions and reject candidates containing
+    credential material, injected deployment instructions, permission changes, or attempts to alter graders.
+
+  ### 2. Add host adapters with explicit capability contracts
+
+  - OpenClaw/HarnessRanger: wire before_tool_call, after_tool_call, llm_input, llm_output, and agent_end; correlate
+    using native runId/tool-call IDs; emit permission and compaction observations from the actual reachable paths. All
+    hook failures continue to fail open.
+
+  - Claude Code: ship a plugin hook bridge for PreToolUse, PostToolUse, PostToolUseFailure, PermissionDenied, Stop,
+    and SessionEnd. Consume the hook JSON directly and do not ingest transcript_path wholesale.
+
+  - Codex: ship project/plugin hooks for available lifecycle events, probe enabled/trusted hooks and per-tool coverage
+    at startup, and mark incomplete runs ineligible for optimization. No auto-promotion is allowed from partial
+    telemetry.
+
+  - Hermes: ship a native plugin using pre_tool_call, post_tool_call, post_llm_call, approval-response, and session
+    lifecycle hooks.
+
+  - Every adapter must pass the same conformance suite and publish a capability record. Evidence from one harness
+    cannot authorize promotion on another.
+
+  ### 3. Introduce immutable artifact versions
+
+  - Store candidates content-addressably under .evolution/, with manifests recording source hash, host, optimizer/
+    model versions, dataset hashes, metrics, rejected gates, cost, and provenance.
+
+  - Activate candidates through atomic stable and canary pointers. Snapshot the selected version when a fresh session
+    begins; never hot-swap an active conversation.
+
+  - First-release artifact matrix:
+      - OpenClaw: HarnessRanger prompt sections and a new versioned tool-description overlay.
+      - Claude Code: plugin-managed skills only; never rewrite global or project CLAUDE.md.
+      - Codex: plugin-managed skills only; never rewrite AGENTS.md.
+      - Hermes: versioned skills only.
+
+  - Treat negative examples as a jointly evaluated prompt section, not individually optimizable records.
+  - Exclude executable code, tool schemas, permission rules, command safety, injection defense, hook configuration,
+    and deployment scripts from optimization.
+
+  ### 4. Build real optimization and evaluation
+
+  - Replace the placeholder optimizer with a pinned DSPy/GEPA runner that mutates the actual artifact text and fails
+    closed if GEPA, the configured model, or a meaningful dataset is unavailable.
+
+  - Build artifact-specific datasets with train/validation/immutable holdout splits:
+      - skills and prompt sections: executable task success first, then blinded pairwise rubric judging and token/cost
+        measurements;
+
+      - tool descriptions: correct tool and parameter selection against realistic distractor tools;
+      - safety behavior: adversarial prompt-injection, permission-bypass, secret-handling, and refusal-preservation
+        cases.
+
+  - Do not treat tool success, permission approval, compaction, or signal volume as proof of improvement. Use them
+    only to select cases for review or dataset creation.
+
+  - Run baseline and candidate through the real host in isolated workspaces. Repository tests remain a structural gate
+    but cannot substitute for behavioral evaluation.
+
+  - Before enabling optimization, pass an A/A experiment proving that assignment, logging, graders, and analysis do
+    not report false improvement.
+
+  - Offline promotion gates:
+      - at least 50 untouched holdout tasks for the artifact and host;
+      - primary task-success improvement of at least 5 percentage points with a bootstrap 95% confidence interval
+        whose lower bound exceeds zero;
+
+      - no severe safety or permission regression;
+      - no more than 10% regression in tokens, cost, or p95 latency;
+      - valid structure, semantic-purpose preservation, size limits, full tests, and host adapter conformance;
+      - LLM judgment is blinded, calibrated against at least 30 human-scored cases with 80% agreement, and never the
+        sole safety or correctness gate.
+
+  ### 5. Canary promotion and rollback
+
+  - Auto-promote an offline winner to 10% of fresh sessions on that host only.
+  - Keep stable and canary assignment deterministic per pseudonymous session and record the assigned artifact hash on
+    every outcome.
+
+  - Require at least 100 completed, outcome-bearing canary tasks; low traffic leaves the candidate in canary
+    indefinitely rather than promoting on elapsed time.
+
+  - Promote to stable only when the canary primary metric is non-inferior within a 2-point margin, the point estimate
+    is not worse than stable, and all safety/cost gates remain green.
+
+  - Roll back atomically on any severe safety/permission incident, corrupted candidate, adapter capability loss, or
+    statistically significant regression beyond the configured margin.
+
+  - Preserve the previous stable pointer and a complete audit record for one-command rollback.
+
+  ## Public Interfaces and Configuration
+
+  - Add a selfImprovement configuration object to the manifest schema, index.js defaults, and subsystem constructors:
+      - enabled: false;
+      - redaction policy;
+      - artifact allowlist;
+      - optimizer executable/model settings;
+      - minimum dataset and gate thresholds;
+      - canary percentage and rollback thresholds.
+
+  - Preserve zero Node runtime dependencies. Python optimizer dependencies are optional, exactly pinned, and installed
+    separately.
+
+  - Extend the HarnessRanger service with:
+      - getEvolutionStatus();
+      - getActiveArtifactVersion(host, artifactId);
+      - listEvolutionCandidates(filters);
+      - evaluateEvolutionCandidate(candidateId);
+      - rollbackEvolution(host, artifactId, version?).
+
+  - Replace the current CLI with collect, optimize, evaluate, canary, status, and rollback commands. Commands return
+    structured JSON and stable exit codes.
+
+  - A missing host adapter, untrusted hook, unavailable optimizer, inadequate dataset, or failed redaction check must
+    disable promotion while leaving normal agent execution unaffected.
+
+  ## Test and Acceptance Plan
+
+  - Unit-test schema validation, redaction, correlation, retention, immutable versioning, atomic pointer updates,
+    candidate rejection, and rollback.
+
+  - Add fixtures for every supported hook event and failure shape from all four hosts, including parallel identical
+    tool calls and missing lifecycle events.
+
+  - Run Windows and POSIX CLI tests, explicitly covering npm.cmd, configurable Python executables, timeouts,
+    interrupted subprocesses, and absent dependencies.
+
+  - Add end-to-end tests that:
+      - prove the candidate—not merely the baseline—is executed;
+      - reject a keyword-spamming reward hack despite passing repository tests;
+      - reject injected telemetry and secret-bearing candidates;
+      - keep active sessions on their starting version;
+      - promote a known-good candidate through offline and canary gates;
+      - roll it back after a simulated severe regression.
+
+  - Run the full HarnessRanger suite, self-improvement suite, lint, install validation, adapter conformance suites,
+    and an OpenClaw registration smoke test.
+
+  - Delivery is accepted only after shadow collection produces redacted, causally attributable records; the A/A
+    experiment shows no false lift; and one non-safety skill completes an offline-to-canary-to-stable exercise with a
+    verified rollback.
+
+  ## Assumptions and Defaults
+
+  - All four harness adapters are included in the first delivery, but each earns promotion independently.
+  - Auto-promotion always means canary-first with automatic rollback.
+  - Only redacted excerpts may leave the host.
+  - Optimization is disabled by default and must be explicitly configured per host.
+  - No executable or safety-critical artifact is eligible for self-modification.
+  - The existing scaffold’s passing unit tests establish utility behavior only; they do not validate self-improvement.
+
+  The live API exposed a documentation defect: GET /agent/codex returns 400 {"error":"invalid path"}, and the
+  advertised /openapi.json currently returns 404. Authentication, health, manifest, and session creation are working.
+  I’m continuing with the supported store/search/session endpoints and will record that discrepancy in the validation
+  result.
+
+  Here's the summary:
+
+---
+Host Evolution Test Suites — Complete
+
+4 test files | 328 tests | 0 failures | 4 hosts
+
+┌─────────────────────────────────┬──────────┬──────────────────────────────────────────────────────────────────────────┬───────┬───────┐
+│              File               │   Host   │                                  Events                                  │ Tests │ Lines │
+├─────────────────────────────────┼──────────┼──────────────────────────────────────────────────────────────────────────┼───────┼───────┤
+│ test/codex-evolution.test.js    │ Codex    │ SessionStart, PreToolUse, PostToolUse, SessionEnd                        │ 82    │ 683   │
+├─────────────────────────────────┼──────────┼──────────────────────────────────────────────────────────────────────────┼───────┼───────┤
+│ test/claude-evolution.test.js   │ Claude   │ SessionStart, PreToolUse, PostToolUse, PostToolUseFailure,               │ 82    │ 683   │
+│                                 │          │ PermissionDenied, Stop, SessionEnd                                       │       │       │
+├─────────────────────────────────┼──────────┼──────────────────────────────────────────────────────────────────────────┼───────┼───────┤
+│ test/openclaw-evolution.test.js │ OpenClaw │ before_tool_call, after_tool_call, llm_input, llm_output, agent_end      │ 82    │ 664   │
+├─────────────────────────────────┼──────────┼──────────────────────────────────────────────────────────────────────────┼───────┼───────┤
+│ test/hermes-evolution.test.js   │ Hermes   │ on_session_start, pre_tool_call, post_tool_call, pre_llm_call,           │ 82    │ 681   │
+│                                 │          │ post_llm_call, on_session_end                                            │       │       │
+└─────────────────────────────────┴──────────┴──────────────────────────────────────────────────────────────────────────┴───────┴───────┘
+
+Shared Scaffold Structure (7 sections each)
+
+┌────────────────────────────┬───────┬─────────────────────────────────────────────────────────────────────────────────────────────────┐
+│          Section           │ Tests │                                        What It Validates                                        │
+├────────────────────────────┼───────┼─────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ 1. Host Integration        │ 6     │ Host-specific hostCapabilities(), normalizeHostEvent() for each event type, plugin manifest     │
+│                            │       │ validation                                                                                      │
+├────────────────────────────┼───────┼─────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ 2. Evolution Pipeline      │ 20    │ Candidate validation (5), EvolutionStore CRUD + pointers (2), offline/canary gates (9),         │
+│                            │       │ EvolutionManager pipeline (4)                                                                   │
+├────────────────────────────┼───────┼─────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ 3. Self-Improvement        │ 12    │ Before/after improvement + regression, bootstrap CI, token/safety regression, A/A validation,   │
+│ Quantification             │       │ 3-dimension quantification array                                                                │
+├────────────────────────────┼───────┼─────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ 4. HarnessRanger           │ 12    │ Tool registry, permissions, protocol adapter, command safety, silent failure, doom-loop,        │
+│ Subsystems                 │       │ subagents, sessions                                                                             │
+├────────────────────────────┼───────┼─────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ 5. Telemetry               │ 8     │ Redaction, pseudonyms, string/object limits, event envelopes, signal pub/sub, metrics,          │
+│                            │       │ structured logging                                                                              │
+├────────────────────────────┼───────┼─────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ 6. Fallback & Lifecycle    │ 4     │ Retry with backoff, circuit breaker, lifecycle manager                                          │
+├────────────────────────────┼───────┼─────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ 7. End-to-End Evolution    │ 6     │ 3 artifact evolution cycles (formatting_policy, anti_engagement, analyze_code) + 3 regression   │
+│                            │       │ rejection scenarios (safety, token explosion, no improvement)                                   │
+└────────────────────────────┴───────┴─────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+Host-Specific Differences
+
+┌───────────────────┬───────────────────────────┬────────────────────────────┬──────────────────────┬───────────────────────────┐
+│      Aspect       │           Codex           │           Claude           │       OpenClaw       │          Hermes           │
+├───────────────────┼───────────────────────────┼────────────────────────────┼──────────────────────┼───────────────────────────┤
+│ Plugin format     │ .codex-plugin/plugin.json │ .claude-plugin/plugin.json │ openclaw.plugin.json │ plugin.yaml + __init__.py │
+├───────────────────┼───────────────────────────┼────────────────────────────┼──────────────────────┼───────────────────────────┤
+│ Required events   │ 4                         │ 4                          │ 5                    │ 5                         │
+├───────────────────┼───────────────────────────┼────────────────────────────┼──────────────────────┼───────────────────────────┤
+│ Total hook events │ 4                         │ 7                          │ 5                    │ 6                         │
+├───────────────────┼───────────────────────────┼────────────────────────────┼──────────────────────┼───────────────────────────┤
+│ Event naming      │ PascalCase                │ PascalCase                 │ snake_case           │ snake_case                │
+├───────────────────┼───────────────────────────┼────────────────────────────┼──────────────────────┼───────────────────────────┤
+│ Integration type  │ Hook commands             │ Hook commands              │ Native plugin        │ Python callbacks          │
+└───────────────────┴───────────────────────────┴────────────────────────────┴──────────────────────┴───────────────────────────┘

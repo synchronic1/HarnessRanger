@@ -1,0 +1,8 @@
+{
+  "hooks": {
+    "SessionStart": [{ "hooks": [{ "type": "command", "command": "node", "args": ["${PLUGIN_ROOT}/bin/harness-evolve", "activate-hook", "--host", "codex", "--event", "SessionStart", "--workspace", "."] }] }],
+    "PreToolUse": [{ "hooks": [{ "type": "command", "command": "node", "args": ["${PLUGIN_ROOT}/bin/harness-evolve", "hook", "--host", "codex", "--event", "PreToolUse", "--workspace", "."] }] }],
+    "PostToolUse": [{ "hooks": [{ "type": "command", "command": "node", "args": ["${PLUGIN_ROOT}/bin/harness-evolve", "hook", "--host", "codex", "--event", "PostToolUse", "--workspace", "."] }] }],
+    "SessionEnd": [{ "hooks": [{ "type": "command", "command": "node", "args": ["${PLUGIN_ROOT}/bin/harness-evolve", "hook", "--host", "codex", "--event", "SessionEnd", "--workspace", "."] }] }]
+  }
+}

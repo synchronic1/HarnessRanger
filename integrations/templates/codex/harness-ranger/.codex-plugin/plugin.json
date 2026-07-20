@@ -1,0 +1,19 @@
+{
+  "name": "harness-ranger",
+  "version": "__VERSION__",
+  "description": "Evidence-gated harness artifact evolution for Codex",
+  "author": {
+    "name": "Synchronic1",
+    "url": "https://github.com/synchronic1/enhanced-harness-plugin"
+  },
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Harness Ranger",
+    "shortDescription": "Evidence-gated harness evolution.",
+    "longDescription": "Collect redacted lifecycle evidence and safely canary versioned text artifacts.",
+    "developerName": "Synchronic1",
+    "category": "Productivity",
+    "capabilities": ["Hooks", "Skills"],
+    "defaultPrompt": ["Inspect HarnessRanger evolution status."]
+  }
+}

@@ -1,13 +1,19 @@
 {
   "name": "@synchronic1/harness-ranger",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Enhanced tool registry, session management, and permission context patterns for OpenClaw",
   "main": "index.js",
   "type": "module",
   "scripts": {
-    "test": "node --test test/**/*.test.js",
+    "test": "node --test test/**/*.test.js self-improvement/test/**/*.test.js",
     "test:install": "node --check index.js && node -e \"import('./index.js').then(m => { if (!m.default || !m.default.register) throw new Error('Invalid plugin export'); console.log('✓ Plugin exports valid'); })\"",
-    "lint": "eslint src/"
+    "lint": "eslint src/",
+    "lint:release": "node node_modules/eslint/bin/eslint.js index.js bin/harness-ranger bin/harness-ranger-setup scripts/*.js src/harness-installer.js test/codex-evolution.test.js self-improvement/src self-improvement/test self-improvement/bin/harness-evolve",
+    "generate:integrations": "node scripts/generate-integrations.js",
+    "validate:integrations": "node scripts/validate-integrations.js",
+    "build:release": "npm run generate:integrations && npm run validate:integrations",
+    "pack:release": "npm pack --json",
+    "prepack": "npm run build:release"
   },
   "keywords": [
     "openclaw",
@@ -30,9 +36,19 @@
   "files": [
     "src/",
     "bin/",
-    "self-improvement/",
+    "self-improvement/bin/",
+    "self-improvement/python-optimizer/*.py",
+    "self-improvement/python-optimizer/requirements.txt",
+    "self-improvement/python-optimizer/requirements.lock",
+    "self-improvement/registry/*.json",
+    "self-improvement/src/",
+    "self-improvement/README.md",
+    "self-improvement/AGENTS.md",
+    "self-improvement/package.json",
+    "dist/integrations/",
     "index.js",
     "README.md",
+    "AGENTS.md",
     "LICENSE",
     "CHANGELOG.md",
     "openclaw.plugin.json"
@@ -45,7 +61,9 @@
   },
   "private": false,
   "bin": {
-    "harness-ranger-setup": "./bin/harness-ranger-setup"
+    "harness-ranger": "./bin/harness-ranger",
+    "harness-ranger-setup": "./bin/harness-ranger-setup",
+    "harness-evolve": "./self-improvement/bin/harness-evolve"
   },
   "openclaw": {
     "extensions": [

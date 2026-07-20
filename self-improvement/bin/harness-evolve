@@ -1,0 +1,267 @@
+#!/usr/bin/env node
+
+import { spawn } from 'child_process';
+import fs from 'fs/promises';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import {
+  EvolutionLogger,
+  EvolutionStore,
+  evaluateCanaryPromotion,
+  evaluateOfflinePromotion,
+  evaluateAA,
+  hostCapabilities,
+  normalizeHostEvent,
+  summarizeBehaviorResults
+} from '../src/index.js';
+
+const scriptDir = path.dirname(fileURLToPath(import.meta.url));
+const pythonScript = path.resolve(scriptDir, '..', 'python-optimizer', 'evolve_artifact.py');
+
+function parseArgs(argv) {
+  const args = { command: argv[0] && !argv[0].startsWith('--') ? argv[0] : 'optimize' };
+  const start = args.command === 'optimize' && argv[0]?.startsWith('--') ? 0 : 1;
+  for (let index = start; index < argv.length; index += 1) {
+    const key = argv[index];
+    if (!key.startsWith('--')) continue;
+    const name = key.slice(2).replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
+    const next = argv[index + 1];
+    if (next == null || next.startsWith('--')) {
+      args[name] = true;
+    } else {
+      args[name] = next;
+      index += 1;
+    }
+  }
+  return args;
+}
+
+async function readStdin(limit = 1024 * 1024) {
+  const chunks = [];
+  let length = 0;
+  for await (const chunk of process.stdin) {
+    length += chunk.length;
+    if (length > limit) throw new Error('Hook payload exceeds 1 MiB');
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString('utf-8');
+}
+
+async function loadJson(filePath) {
+  return JSON.parse(await fs.readFile(filePath, 'utf-8'));
+}
+
+function print(value) {
+  process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
+}
+
+function runPython(executable, args, cwd) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(executable, [pythonScript, ...args], {
+      cwd,
+      shell: false,
+      stdio: ['ignore', 'inherit', 'inherit']
+    });
+    child.on('error', reject);
+    child.on('close', (code) => code === 0 ? resolve() : reject(new Error(`Optimizer exited with code ${code ?? 1}`)));
+  });
+}
+
+async function main() {
+  const args = parseArgs(process.argv.slice(2));
+  const workspace = path.resolve(args.workspace ?? process.cwd());
+  const storeDir = path.resolve(workspace, args.storeDir ?? path.join('.openclaw', 'evolution'));
+  const store = new EvolutionStore({ rootDir: storeDir });
+
+  if (args.command === 'hook') {
+    if (!args.host || !args.event) throw new Error('hook requires --host and --event');
+    const raw = await readStdin();
+    const payload = raw.trim() ? JSON.parse(raw) : {};
+    const normalized = normalizeHostEvent(args.host, args.event, payload);
+    const logger = new EvolutionLogger({
+      trajectoryDir: path.join(storeDir, 'trajectories'),
+      host: args.host
+    });
+    const artifactIds = String(process.env.HARNESS_EVOLVE_ARTIFACTS ?? '').split(',').filter(Boolean);
+    if (normalized.payload.sessionId && artifactIds.length > 0) {
+      await logger.ready();
+      const pseudonym = logger.redactor.pseudonym(normalized.payload.sessionId);
+      for (const artifactId of artifactIds) {
+        const version = await store.assignVersion(args.host, artifactId, pseudonym);
+        if (version) normalized.payload.artifactVersions[artifactId] = version;
+      }
+    }
+    if (!await logger.append({ type: normalized.type, ...normalized.payload })) process.exitCode = 1;
+    return;
+  }
+
+  if (args.command === 'capabilities') {
+    if (!args.host) throw new Error('capabilities requires --host');
+    const logger = new EvolutionLogger({
+      trajectoryDir: path.join(storeDir, 'trajectories'),
+      host: args.host
+    });
+    let observed = String(args.events ?? '').split(',').filter(Boolean);
+    if (observed.length === 0) {
+      const records = await logger.readAll();
+      observed = records
+        .filter((record) => record.host === args.host)
+        .map((record) => record.data?.eventName ?? record.type);
+    }
+    const capability = hostCapabilities(args.host, observed);
+    await logger.append({ type: 'adapter_capability', data: capability });
+    print(capability);
+    return;
+  }
+
+  if (args.command === 'resolve' || args.command === 'activate-hook') {
+    let payload = {};
+    if (args.command === 'activate-hook') {
+      const raw = await readStdin();
+      payload = raw.trim() ? JSON.parse(raw) : {};
+    }
+    const host = args.host;
+    const sessionId = args.session ?? payload.session_id ?? payload.sessionId;
+    const artifactIds = args.artifact
+      ? [args.artifact]
+      : String(process.env.HARNESS_EVOLVE_ARTIFACTS ?? '').split(',').filter(Boolean);
+    if (!host || !sessionId || artifactIds.length === 0) {
+      if (args.command === 'activate-hook') return;
+      throw new Error('resolve requires --host, --artifact, and --session');
+    }
+    const logger = new EvolutionLogger({
+      trajectoryDir: path.join(storeDir, 'trajectories'),
+      host
+    });
+    await logger.ready();
+    const pseudonym = logger.redactor.pseudonym(sessionId);
+    const resolved = [];
+    for (const artifactId of artifactIds) {
+      const version = await store.assignVersion(host, artifactId, pseudonym);
+      const candidate = version ? await store.getCandidate(version) : null;
+      if (candidate && candidate.host === host && candidate.artifactId === artifactId) {
+        resolved.push(candidate);
+      }
+    }
+    if (args.command === 'activate-hook') {
+      const artifactVersions = Object.fromEntries(
+        resolved.map((candidate) => [candidate.artifactId, candidate.version])
+      );
+      const normalized = normalizeHostEvent(host, args.event ?? 'SessionStart', {
+        ...payload,
+        artifact_versions: artifactVersions
+      });
+      await logger.append({ type: normalized.type, ...normalized.payload });
+      if (resolved.length === 0) return;
+      print({
+        hookSpecificOutput: {
+          hookEventName: args.event ?? 'SessionStart',
+          additionalContext: resolved.map((candidate) => candidate.content).join('\n\n')
+        }
+      });
+      return;
+    }
+    if (args.format === 'content') {
+      process.stdout.write(resolved.map((candidate) => candidate.content).join('\n\n'));
+    } else {
+      print(resolved.map(({ version, host: candidateHost, artifactId, content }) => ({
+        version, host: candidateHost, artifactId, content
+      })));
+    }
+    return;
+  }
+
+  if (args.command === 'optimize') {
+    for (const required of ['host', 'artifact', 'source', 'dataset', 'model']) {
+      if (!args[required]) throw new Error(`optimize requires --${required}`);
+    }
+    const tempDir = path.join(storeDir, 'tmp');
+    await fs.mkdir(tempDir, { recursive: true });
+    const resultPath = path.join(tempDir, `optimizer-${process.pid}-${Date.now()}.json`);
+    try {
+      await runPython(args.python ?? process.env.HARNESS_EVOLVE_PYTHON ?? 'python', [
+        '--artifact', args.artifact,
+        '--source', path.resolve(workspace, args.source),
+        '--dataset', path.resolve(workspace, args.dataset),
+        '--model', args.model,
+        '--budget', args.budget ?? 'light',
+        '--result-json', resultPath
+      ], workspace);
+      const result = await loadJson(resultPath);
+      const manifest = await store.putCandidate({
+        host: args.host,
+        artifactId: args.artifact,
+        sourceHash: result.sourceHash,
+        datasetHash: result.datasetHash,
+        content: result.content,
+        metrics: result.metrics,
+        optimizer: { engine: 'dspy.GEPA', model: args.model, budget: args.budget ?? 'light' }
+      });
+      print(manifest);
+    } finally {
+      await fs.rm(resultPath, { force: true });
+    }
+    return;
+  }
+
+  if (args.command === 'status') {
+    print({ candidates: await store.listCandidates({ host: args.host, artifactId: args.artifact }) });
+    return;
+  }
+
+  if (args.command === 'summarize' || args.command === 'aa') {
+    if (!args.results) throw new Error(`${args.command} requires --results`);
+    const results = await loadJson(path.resolve(workspace, args.results));
+    const output = args.command === 'aa' ? evaluateAA(results) : summarizeBehaviorResults(results);
+    if (args.output) {
+      await fs.writeFile(path.resolve(workspace, args.output), JSON.stringify(output, null, 2), 'utf-8');
+    }
+    print(output);
+    if (args.command === 'aa' && !output.passed) process.exitCode = 2;
+    return;
+  }
+
+  if (args.command === 'evaluate' || args.command === 'canary') {
+    if (!args.version || !args.metrics) throw new Error(`${args.command} requires --version and --metrics`);
+    const candidate = await store.getCandidate(args.version);
+    if (!candidate) throw new Error('Candidate not found');
+    const metrics = await loadJson(path.resolve(workspace, args.metrics));
+    const gate = evaluateOfflinePromotion(metrics);
+    if (args.command === 'canary' && gate.passed) {
+      await store.startCanary(candidate.host, candidate.artifactId, candidate.version, Number(args.percent ?? 10));
+    }
+    print({ candidate: candidate.version, ...gate, canaryStarted: args.command === 'canary' && gate.passed });
+    if (!gate.passed) process.exitCode = 2;
+    return;
+  }
+
+  if (args.command === 'promote') {
+    if (!args.host || !args.artifact || !args.metrics) throw new Error('promote requires --host, --artifact, and --metrics');
+    const metrics = await loadJson(path.resolve(workspace, args.metrics));
+    const gate = evaluateCanaryPromotion(metrics);
+    let pointers = null;
+    let canaryAborted = false;
+    if (gate.passed) {
+      pointers = await store.promoteCanary(args.host, args.artifact);
+    } else if ((metrics.severeSafetyRegressions ?? 0) > 0) {
+      pointers = await store.abortCanary(args.host, args.artifact, 'safety_regression');
+      canaryAborted = true;
+    }
+    print({ ...gate, pointers, canaryAborted });
+    if (!gate.passed) process.exitCode = 2;
+    return;
+  }
+
+  if (args.command === 'rollback') {
+    if (!args.host || !args.artifact) throw new Error('rollback requires --host and --artifact');
+    print(await store.rollback(args.host, args.artifact, args.version ?? null));
+    return;
+  }
+
+  throw new Error(`Unknown command: ${args.command}`);
+}
+
+main().catch((err) => {
+  process.stderr.write(`[harness-evolve] ${err.message}\n`);
+  process.exitCode = 1;
+});

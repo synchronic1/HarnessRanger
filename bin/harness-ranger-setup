@@ -1,57 +1,86 @@
 #!/usr/bin/env node
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const OPENCLAW_CONFIG = path.join(process.env.HOME || '/root', '.openclaw', 'openclaw.json');
+import readline from 'readline/promises';
+import process from 'process';
+import {
+  detectHarnesses,
+  HARNESS_HOSTS,
+  installationStatus,
+  setupHarness,
+  uninstallHarness
+} from '../src/harness-installer.js';
 
-console.log('╔════════════════════════════════════════════════════════════════╗');
-console.log('║          HarnessRanger — OpenClaw Setup                        ║');
-console.log('╚════════════════════════════════════════════════════════════════╝\n');
-
-const configDir = path.dirname(OPENCLAW_CONFIG);
-if (!fs.existsSync(configDir)) {
-  fs.mkdirSync(configDir, { recursive: true });
-  console.log(`📁 Created config directory: ${configDir}`);
-}
-
-let config = {};
-if (fs.existsSync(OPENCLAW_CONFIG)) {
-  try {
-    config = JSON.parse(fs.readFileSync(OPENCLAW_CONFIG, 'utf8'));
-    console.log('✅ Existing config loaded');
-  } catch (e) {
-    console.warn('⚠️  Config file corrupted, using default');
+function parse(argv) {
+  const result = { command: argv[0]?.startsWith('--') || !argv[0] ? 'setup' : argv[0], targets: [] };
+  const start = result.command === 'setup' && argv[0]?.startsWith('--') ? 0 : 1;
+  for (let index = start; index < argv.length; index += 1) {
+    const token = argv[index];
+    if (!token.startsWith('--')) continue;
+    const name = token.slice(2).replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
+    const next = argv[index + 1];
+    if (next && !next.startsWith('--')) {
+      if (name === 'target') result.targets.push(next);
+      else result[name] = next;
+      index += 1;
+    } else result[name] = true;
   }
+  return result;
 }
 
-if (!config.plugins) config.plugins = {};
-if (!config.plugins.allow) config.plugins.allow = [];
-if (!config.plugins.entries) config.plugins.entries = {};
-
-if (!config.plugins.allow.includes('harness-ranger')) {
-  config.plugins.allow.push('harness-ranger');
-}
-
-config.plugins.entries['harness-ranger'] = {
-  enabled: true,
-  config: {
-    maxContextTurns: 12,
-    maxBudgetTokens: 4000,
-    compactAfterTurns: 16,
-    semanticMatchingThreshold: 0.6
+async function selectTargets(args, detected) {
+  if (args.all) return detected.map((item) => item.host);
+  if (args.targets.length > 0) return args.targets;
+  if (args.auto) {
+    if (detected.length !== 1) throw Object.assign(new Error(`--auto requires exactly one detected harness; found ${detected.length}`), { exitCode: 2 });
+    return [detected[0].host];
   }
-};
+  if (!process.stdin.isTTY || !process.stdout.isTTY) {
+    throw Object.assign(new Error('Non-interactive setup requires --target, --all, or --auto'), { exitCode: 2 });
+  }
+  if (detected.length === 0) throw Object.assign(new Error('No supported harnesses detected'), { exitCode: 2 });
+  const prompt = readline.createInterface({ input: process.stdin, output: process.stdout });
+  const answer = await prompt.question(`Install into which harness (${detected.map((item) => item.host).join('/')})? `);
+  prompt.close();
+  if (!detected.some((item) => item.host === answer)) throw Object.assign(new Error(`Invalid selection: ${answer}`), { exitCode: 2 });
+  return [answer];
+}
 
-fs.writeFileSync(OPENCLAW_CONFIG, JSON.stringify(config, null, 2));
-console.log(`✅ Config updated: ${OPENCLAW_CONFIG}\n`);
+async function main() {
+  const args = parse(process.argv.slice(2));
+  const common = {
+    scope: args.scope ?? 'user',
+    workspace: args.workspace,
+    marketplaceName: args.marketplaceName,
+    dryRun: Boolean(args.dryRun),
+    restart: Boolean(args.restart)
+  };
+  if (args.command === 'detect') {
+    const detected = await detectHarnesses(common);
+    process.stdout.write(`${JSON.stringify(detected, null, 2)}\n`);
+    return;
+  }
+  if (args.command === 'status') {
+    process.stdout.write(`${JSON.stringify(await installationStatus(common), null, 2)}\n`);
+    return;
+  }
+  if (args.command === 'setup') {
+    const detected = await detectHarnesses(common);
+    const targets = await selectTargets(args, detected);
+    for (const host of targets) {
+      if (!HARNESS_HOSTS.includes(host)) throw Object.assign(new Error(`Unsupported harness: ${host}`), { exitCode: 2 });
+      process.stdout.write(`${JSON.stringify(await setupHarness(host, common), null, 2)}\n`);
+    }
+    return;
+  }
+  if (args.command === 'uninstall') {
+    if (args.targets.length !== 1) throw Object.assign(new Error('uninstall requires one --target'), { exitCode: 2 });
+    process.stdout.write(`${JSON.stringify(await uninstallHarness(args.targets[0], common), null, 2)}\n`);
+    return;
+  }
+  throw Object.assign(new Error(`Unknown command: ${args.command}`), { exitCode: 2 });
+}
 
-console.log('╔════════════════════════════════════════════════════════════════╗');
-console.log('║                  ✅ SETUP COMPLETE                             ║');
-console.log('╚════════════════════════════════════════════════════════════════╝\n');
-
-console.log('Next steps:');
-console.log('  1. Restart OpenClaw gateway');
-console.log('  2. Verify: openclaw channels status --probe');
-console.log('  3. Check logs for "HarnessRanger" initialization\n');
+main().catch((error) => {
+  process.stderr.write(`[harness-ranger] ${error.message}\n`);
+  process.exitCode = error.exitCode ?? 1;
+});

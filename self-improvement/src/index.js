@@ -1,0 +1,19 @@
+/**
+ * Self-Improvement Subsystem Public API
+ *
+ * Re-exports the components that the wiring agent will import into
+ * harness-ranger's index.js.
+ */
+
+export { EvolutionLogger } from './evolution-logger.js';
+export { EvolutionAnnotator } from './evolution-annotator.js';
+export { collector } from './signal-collector.js';
+export { ArtifactRegistry } from './artifact-registry.js';
+export { ConstraintRunner } from './constraint-runner.js';
+export { TelemetryRedactor, createEventEnvelope, validateEventEnvelope, TELEMETRY_SCHEMA_VERSION } from './telemetry.js';
+export { EvolutionStore } from './evolution-store.js';
+export { EvolutionManager } from './evolution-manager.js';
+export { evaluateOfflinePromotion, evaluateCanaryPromotion, DEFAULT_PROMOTION_THRESHOLDS } from './promotion-gate.js';
+export { normalizeHostEvent, hostCapabilities } from './host-adapter.js';
+export { pairedBootstrapInterval, summarizeBehaviorResults, evaluateAA } from './behavior-evaluator.js';
+export { validateCandidateContent } from './candidate-validator.js';

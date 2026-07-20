@@ -2,7 +2,7 @@
   "id": "harness-ranger",
   "name": "HarnessRanger",
   "description": "Production-ready agent harness: protocol adapter, prompt section manager, speculative compaction, formatting policy, silent-failure detection, runtime injection, command safety, doom-loop detection, subagent manager, observability, and lifecycle management.",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "configSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -53,6 +53,51 @@
         "type": "object",
         "default": { "maxSubagents": 8, "worktreeIsolation": false },
         "description": "Subagent manager configuration"
+      },
+      "selfImprovement": {
+        "type": "object",
+        "additionalProperties": false,
+        "default": {
+          "enabled": false,
+          "mode": "observe",
+          "storeDir": ".openclaw/evolution",
+          "retentionDays": 30,
+          "canaryPercent": 10,
+          "artifactAllowlist": ["prompt_section:*", "tool_description:*", "skill:*"]
+        },
+        "properties": {
+          "enabled": { "type": "boolean", "default": false },
+          "mode": { "type": "string", "enum": ["observe", "evaluate", "auto-canary"], "default": "observe" },
+          "storeDir": { "type": "string", "default": ".openclaw/evolution" },
+          "retentionDays": { "type": "integer", "minimum": 1, "default": 30 },
+          "canaryPercent": { "type": "integer", "minimum": 1, "maximum": 50, "default": 10 },
+          "artifactAllowlist": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 },
+            "default": ["prompt_section:*", "tool_description:*", "skill:*"]
+          },
+          "redaction": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "maxStringLength": { "type": "number", "minimum": 50, "maximum": 2000, "default": 500 },
+              "maxDepth": { "type": "number", "minimum": 1, "maximum": 8, "default": 4 }
+            }
+          },
+          "thresholds": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "minHoldoutTasks": { "type": "number", "minimum": 10, "default": 50 },
+              "minCanaryTasks": { "type": "number", "minimum": 20, "default": 100 },
+              "minOfflineImprovement": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.05 },
+              "minConfidenceLowerBound": { "type": "number", "minimum": -1, "maximum": 1, "default": 0 },
+              "canaryNonInferiorityMargin": { "type": "number", "minimum": -1, "maximum": 0, "default": -0.02 },
+              "maxOperationalRegression": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.1 }
+            }
+          }
+        },
+        "description": "Evidence-gated, redacted artifact evolution configuration"
       }
     }
   },
@@ -84,6 +129,11 @@
     "sessionTTL": {
       "label": "Session TTL (ms)",
       "help": "Session idle time-to-live in milliseconds",
+      "advanced": true
+    },
+    "selfImprovement": {
+      "label": "Self Improvement",
+      "help": "Disabled by default; enables redacted observation, evaluation, or canary promotion",
       "advanced": true
     }
   }

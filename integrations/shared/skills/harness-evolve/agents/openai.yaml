@@ -1,0 +1,4 @@
+interface:
+  display_name: "Harness Evolution"
+  short_description: "Evaluate and manage harness artifact candidates"
+  default_prompt: "Use $harness-evolve to inspect evolution status and safely evaluate a candidate."

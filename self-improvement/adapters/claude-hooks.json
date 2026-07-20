@@ -1,0 +1,12 @@
+{
+  "description": "HarnessRanger redacted evolution telemetry",
+  "hooks": {
+    "SessionStart": [{ "hooks": [{ "type": "command", "command": "harness-evolve activate-hook --host claude --event SessionStart --workspace ." }] }],
+    "PreToolUse": [{ "hooks": [{ "type": "command", "command": "harness-evolve hook --host claude --event PreToolUse --workspace ." }] }],
+    "PostToolUse": [{ "hooks": [{ "type": "command", "command": "harness-evolve hook --host claude --event PostToolUse --workspace ." }] }],
+    "PostToolUseFailure": [{ "hooks": [{ "type": "command", "command": "harness-evolve hook --host claude --event PostToolUseFailure --workspace ." }] }],
+    "PermissionDenied": [{ "hooks": [{ "type": "command", "command": "harness-evolve hook --host claude --event PermissionDenied --workspace ." }] }],
+    "Stop": [{ "hooks": [{ "type": "command", "command": "harness-evolve hook --host claude --event Stop --workspace ." }] }],
+    "SessionEnd": [{ "hooks": [{ "type": "command", "command": "harness-evolve hook --host claude --event SessionEnd --workspace ." }] }]
+  }
+}

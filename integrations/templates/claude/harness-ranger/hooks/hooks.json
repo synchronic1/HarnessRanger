@@ -1,0 +1,12 @@
+{
+  "description": "HarnessRanger redacted evolution telemetry",
+  "hooks": {
+    "SessionStart": [{ "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/bin/harness-evolve", "activate-hook", "--host", "claude", "--event", "SessionStart", "--workspace", "${CLAUDE_PROJECT_DIR}"] }] }],
+    "PreToolUse": [{ "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/bin/harness-evolve", "hook", "--host", "claude", "--event", "PreToolUse", "--workspace", "${CLAUDE_PROJECT_DIR}"] }] }],
+    "PostToolUse": [{ "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/bin/harness-evolve", "hook", "--host", "claude", "--event", "PostToolUse", "--workspace", "${CLAUDE_PROJECT_DIR}"] }] }],
+    "PostToolUseFailure": [{ "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/bin/harness-evolve", "hook", "--host", "claude", "--event", "PostToolUseFailure", "--workspace", "${CLAUDE_PROJECT_DIR}"] }] }],
+    "PermissionDenied": [{ "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/bin/harness-evolve", "hook", "--host", "claude", "--event", "PermissionDenied", "--workspace", "${CLAUDE_PROJECT_DIR}"] }] }],
+    "Stop": [{ "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/bin/harness-evolve", "hook", "--host", "claude", "--event", "Stop", "--workspace", "${CLAUDE_PROJECT_DIR}"] }] }],
+    "SessionEnd": [{ "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/bin/harness-evolve", "hook", "--host", "claude", "--event", "SessionEnd", "--workspace", "${CLAUDE_PROJECT_DIR}"] }] }]
+  }
+}

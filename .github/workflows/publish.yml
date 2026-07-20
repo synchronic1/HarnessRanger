@@ -1,0 +1,82 @@
+name: Publish HarnessRanger
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: [20, 22, 24]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      - run: npm run build:release
+      - run: npm run lint:release
+      - run: npm test
+      - run: npm run test:install
+      - run: python -m py_compile self-improvement/python-optimizer/evolve_artifact.py self-improvement/python-optimizer/openclaw_adapter.py integrations/templates/hermes/harness-ranger/__init__.py
+
+  package:
+    needs: test
+    runs-on: ubuntu-latest
+    outputs:
+      filename: ${{ steps.pack.outputs.filename }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Verify release version
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: node -e "const p=require('./package.json');const m=require('./openclaw.plugin.json');const tag=process.env.RELEASE_TAG.replace(/^v/,'');if(tag!==p.version||m.version!==p.version)throw new Error('Tag, package, and manifest versions must match')"
+      - run: npm run build:release
+      - run: npm test
+      - id: pack
+        shell: bash
+        run: |
+          npm pack --json > pack.json
+          echo "filename=$(node -e "const p=require('./pack.json');process.stdout.write(p[0].filename)")" >> "$GITHUB_OUTPUT"
+      - name: Inspect package boundary
+        run: >-
+          node -e "const p=require('./pack.json')[0];const paths=p.files.map(f=>f.path);for(const bad of [/__pycache__/,/\.pyc$/,/^test\//,/^self-improvement\/test\//])if(paths.some(x=>bad.test(x)))throw new Error('Forbidden package file: '+bad);for(const required of ['AGENTS.md','dist/integrations/claude/plugins/harness-ranger/.claude-plugin/plugin.json','dist/integrations/codex/plugins/harness-ranger/.codex-plugin/plugin.json','dist/integrations/hermes/harness-ranger/plugin.yaml'])if(!paths.includes(required))throw new Error('Missing package file: '+required)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm-package
+          path: ${{ steps.pack.outputs.filename }}
+          if-no-files-found: error
+
+  publish:
+    needs: package
+    runs-on: ubuntu-latest
+    environment: npm-production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm-package
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - run: npm publish "${{ needs.package.outputs.filename }}" --access public --provenance

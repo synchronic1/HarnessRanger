@@ -1,0 +1,6 @@
+{
+  "name": "harness-ranger",
+  "version": "__VERSION__",
+  "description": "Evidence-gated harness artifact evolution for Claude Code",
+  "author": { "name": "Synchronic1" }
+}

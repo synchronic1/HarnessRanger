@@ -1,0 +1,27 @@
+{
+  "name": "@synchronic1/harness-ranger-self-improvement",
+  "version": "0.1.0",
+  "description": "Self-evolution harness for harness-ranger / OpenClaw",
+  "type": "module",
+  "main": "src/index.js",
+  "bin": {
+    "harness-evolve": "./bin/harness-evolve"
+  },
+  "scripts": {
+    "test": "node --test test/**/*.test.js",
+    "lint": "node ../node_modules/eslint/bin/eslint.js src/ test/ bin/harness-evolve"
+  },
+  "keywords": [
+    "openclaw",
+    "harness-ranger",
+    "self-evolution",
+    "dspy",
+    "gepa"
+  ],
+  "author": "Synchronic1",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "private": true
+}
