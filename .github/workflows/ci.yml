@@ -42,8 +42,10 @@ jobs:
 
       - name: Check for hardcoded secrets
         run: |
-          # Scan for common secret patterns — fail if any found outside comments
-          if grep -rE "password|secret|token|api[_-]?key" src/ index.js --include="*.js" | grep -vE '^.*:.*//'; then
+          # Scan for hardcoded secret ASSIGNMENTS (key-like name = string
+          # literal), not bare keywords — this codebase legitimately uses
+          # "token" everywhere (token counting/budgeting vocabulary).
+          if grep -riE "(password|passwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|private[_-]?key)\s*[:=]\s*['\"][^'\"]{8,}" src/ index.js --include="*.js"; then
             echo "ERROR: Hardcoded secrets detected in source files"
             exit 1
           fi
