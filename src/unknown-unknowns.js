@@ -104,7 +104,7 @@ export const STAGE_ORDER = [
   'brainstorm_prototype',
   'reverse_interview',
   'implementation_notes',
-  'post_implementation_quiz',
+  'post_implementation_quiz'
 ];
 
 /**
@@ -116,7 +116,7 @@ export const STAGE_LABELS = {
   brainstorm_prototype: 'Brainstorm + Prototype',
   reverse_interview: 'Reverse Interview',
   implementation_notes: 'Implementation Notes',
-  post_implementation_quiz: 'Post-Implementation Quiz',
+  post_implementation_quiz: 'Post-Implementation Quiz'
 };
 
 /**
@@ -226,7 +226,7 @@ export const STAGE_PROMPTS = {
     '- Satisfaction check: "Does the result meet your expectations for W?"\n' +
     '\n' +
     '### Output format\n' +
-    'For each question: the question, the expected answer, what deviation/blindspot it references.',
+    'For each question: the question, the expected answer, what deviation/blindspot it references.'
 };
 
 // =============================================================================
@@ -307,7 +307,7 @@ export class UnknownUnknownsFramework {
       quiz: [],
       status: 'active',
       createdAt: new Date().toISOString(),
-      context: options.context || undefined,
+      context: options.context || undefined
     };
 
     this.workflows.set(id, workflow);
@@ -381,7 +381,7 @@ export class UnknownUnknownsFramework {
       category: entry.category,
       severity: entry.severity,
       mitigation: entry.mitigation,
-      timestamp: new Date().toISOString(),
+      timestamp: new Date().toISOString()
     };
 
     wf.blindspots.push(blindspot);
@@ -412,7 +412,7 @@ export class UnknownUnknownsFramework {
       pros: [...entry.pros],
       cons: [...entry.cons],
       selected: entry.selected || 'pending',
-      timestamp: new Date().toISOString(),
+      timestamp: new Date().toISOString()
     };
 
     wf.alternatives.push(alternative);
@@ -439,7 +439,7 @@ export class UnknownUnknownsFramework {
       question: entry.question,
       context: entry.context,
       answer: entry.answer || undefined,
-      resolvedAt: entry.answer ? new Date().toISOString() : undefined,
+      resolvedAt: entry.answer ? new Date().toISOString() : undefined
     };
 
     wf.clarifications.push(clarification);
@@ -492,7 +492,7 @@ export class UnknownUnknownsFramework {
       originalPlan: entry.originalPlan,
       reason: entry.reason,
       impact: entry.impact,
-      timestamp: new Date().toISOString(),
+      timestamp: new Date().toISOString()
     };
 
     wf.deviations.push(deviation);
@@ -523,7 +523,7 @@ export class UnknownUnknownsFramework {
         ? this._checkAnswerMatch(entry.expectedAnswer, entry.actualAnswer)
         : undefined,
       askedAt: new Date().toISOString(),
-      answeredAt: entry.actualAnswer ? new Date().toISOString() : undefined,
+      answeredAt: entry.actualAnswer ? new Date().toISOString() : undefined
     };
 
     wf.quiz.push(quizEntry);
@@ -586,7 +586,7 @@ export class UnknownUnknownsFramework {
       `Workflow: ${wf.name} (${wf.id})`,
       `Current stage: ${STAGE_LABELS[targetStage]}`,
       `Status: ${wf.status}`,
-      '',
+      ''
     ];
 
     // Include accumulated context from prior stages
@@ -684,7 +684,7 @@ export class UnknownUnknownsFramework {
       wf.context ? `**Context:** ${wf.context}` : '',
       '',
       '---',
-      '',
+      ''
     ];
 
     // Stage progression
@@ -840,7 +840,7 @@ export class UnknownUnknownsFramework {
     return {
       version: 1,
       exportedAt: new Date().toISOString(),
-      workflows: Array.from(this.workflows.values()),
+      workflows: Array.from(this.workflows.values())
     };
   }
 
@@ -905,7 +905,7 @@ export class UnknownUnknownsFramework {
       id: wf.id,
       name: wf.name,
       stage: wf.stage,
-      status: wf.status,
+      status: wf.status
     }));
   }
 

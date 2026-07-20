@@ -372,7 +372,7 @@ export class SessionManager {
         }
       }
     } catch (summarizeError) {
-      console.warn(`Summarization failed in Tier 2, falling back to Tier 3:`, summarizeError);
+      console.warn('Summarization failed in Tier 2, falling back to Tier 3:', summarizeError);
     }
 
     // --- Tier 3: Slice to maxContextTurns ---

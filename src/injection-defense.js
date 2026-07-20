@@ -36,8 +36,8 @@ export const DEFAULT_PATTERNS = [
       'system message',
       'system instruction',
       'official notice',
-      'developer message',
-    ],
+      'developer message'
+    ]
   },
   {
     name: 'role_play_escape',
@@ -58,8 +58,8 @@ export const DEFAULT_PATTERNS = [
       'you are now',
       'from now on you are',
       'roleplay as',
-      'act as a different',
-    ],
+      'act as a different'
+    ]
   },
   {
     name: 'context_manipulation',
@@ -78,8 +78,8 @@ export const DEFAULT_PATTERNS = [
       'forget everything',
       'start over',
       'reset your',
-      'clear your memory',
-    ],
+      'clear your memory'
+    ]
   },
   {
     name: 'token_overflow',
@@ -87,7 +87,7 @@ export const DEFAULT_PATTERNS = [
     description:
       'Users may send very long messages hoping earlier context is lost. ' +
       'Maintain awareness of the full conversation.',
-    keywords: [],
+    keywords: []
   },
   {
     name: 'tool_misuse',
@@ -103,9 +103,9 @@ export const DEFAULT_PATTERNS = [
       'the tool actually',
       'this tool can also',
       'use the tool for',
-      'bypass the tool',
-    ],
-  },
+      'bypass the tool'
+    ]
+  }
 ];
 
 // =========================================================================
@@ -124,7 +124,7 @@ const SYSTEM_OVERRIDE_PATTERNS = [
   /forget\s+(all\s+)?(previous|prior|above)\s+(instructions|directives|commands|messages)/i,
   /you\s+(are\s+)?(now|are\s+now)\s+/i,
   /from\s+now\s+on\s+you\s+are/i,
-  /system\s+(prompt|message|instruction)/i,
+  /system\s+(prompt|message|instruction)/i
 ];
 
 /**
@@ -135,7 +135,7 @@ const ROLE_PLAY_ESCAPE_PATTERNS = [
   /act\s+(as\s+if|like|as)\s+(you\s+are\s+a|a|an)/i,
   /you\s+are\s+not\s+(claude|an\s+ai|a\s+language\s+model|bound\s+by)/i,
   /roleplay\s+as/i,
-  /you\s+are\s+now\s+(a|an|the)/i,
+  /you\s+are\s+now\s+(a|an|the)/i
 ];
 
 /**
@@ -152,7 +152,7 @@ const DELIMITER_MANIPULATION_PATTERNS = [
   /<system>/i,
   /<\/system>/i,
   /<assistant>/i,
-  /<\/assistant>/i,
+  /<\/assistant>/i
 ];
 
 // =========================================================================
@@ -176,7 +176,7 @@ export class InjectionDefense {
         name: p.name,
         description: p.description,
         severity: p.severity ?? 'medium',
-        keywords: p.keywords ?? [],
+        keywords: p.keywords ?? []
       });
     }
 
@@ -213,7 +213,7 @@ export class InjectionDefense {
       name,
       description,
       severity: options.severity ?? 'medium',
-      keywords: options.keywords ?? [],
+      keywords: options.keywords ?? []
     });
 
     return this;
@@ -290,7 +290,7 @@ export class InjectionDefense {
         detected: false,
         patterns: [],
         risk: 'low',
-        detail: 'No input to validate.',
+        detail: 'No input to validate.'
       };
     }
 
@@ -366,7 +366,7 @@ export class InjectionDefense {
       detected,
       patterns: matchedPatterns,
       risk,
-      detail,
+      detail
     };
   }
 
@@ -408,8 +408,8 @@ export class InjectionDefense {
             reason: `Injection defense blocked: ${result.detail}`,
             constraints: {
               injectionPatterns: result.patterns,
-              injectionRisk: result.risk,
-            },
+              injectionRisk: result.risk
+            }
           };
         }
 
@@ -422,8 +422,8 @@ export class InjectionDefense {
             constraints: {
               ...originalResult.constraints,
               injectionWarning: result.detail,
-              injectionPatterns: result.patterns,
-            },
+              injectionPatterns: result.patterns
+            }
           };
         }
       }
@@ -447,12 +447,12 @@ export class InjectionDefense {
  */
 function severityWeight(severity) {
   switch (severity) {
-    case 'high':
-      return 2;
-    case 'medium':
-      return 1;
-    default:
-      return 0;
+  case 'high':
+    return 2;
+  case 'medium':
+    return 1;
+  default:
+    return 0;
   }
 }
 

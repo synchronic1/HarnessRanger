@@ -24,7 +24,7 @@ const LOG_LEVELS = Object.freeze({
   info: 1,
   warn: 2,
   error: 3,
-  fatal: 4,
+  fatal: 4
 });
 
 /**
@@ -38,7 +38,7 @@ const DEFAULT_LOG_LEVEL = 'info';
 const METRIC_TYPES = Object.freeze({
   COUNTER: 'counter',
   GAUGE: 'gauge',
-  HISTOGRAM: 'histogram',
+  HISTOGRAM: 'histogram'
 });
 
 // =============================================================================
@@ -105,7 +105,7 @@ export class Logger {
       defaultMeta: mergedMeta,
       prettyPrint: this.prettyPrint,
       stream: this.stream,
-      errorStream: this.errorStream,
+      errorStream: this.errorStream
     });
   }
 
@@ -197,7 +197,7 @@ export class Logger {
       correlationId: this.correlationId,
       message,
       ...this.defaultMeta,
-      ...meta,
+      ...meta
     };
 
     const output = this.prettyPrint
@@ -238,7 +238,7 @@ export class Logger {
   _validateLevel(level) {
     if (!(level in LOG_LEVELS)) {
       throw new Error(
-        `Invalid log level '${level}'. Must be one of: ${Object.keys(LOG_LEVELS).join(', ')}`,
+        `Invalid log level '${level}'. Must be one of: ${Object.keys(LOG_LEVELS).join(', ')}`
       );
     }
   }
@@ -280,7 +280,7 @@ export class MetricsCollector {
     const metric = this._metrics.get(name);
     if (!(metric instanceof Counter)) {
       throw new Error(
-        `Metric '${name}' already exists with type ${metric.constructor.name}, not Counter`,
+        `Metric '${name}' already exists with type ${metric.constructor.name}, not Counter`
       );
     }
     return metric;
@@ -301,7 +301,7 @@ export class MetricsCollector {
     const metric = this._metrics.get(name);
     if (!(metric instanceof Gauge)) {
       throw new Error(
-        `Metric '${name}' already exists with type ${metric.constructor.name}, not Gauge`,
+        `Metric '${name}' already exists with type ${metric.constructor.name}, not Gauge`
       );
     }
     return metric;
@@ -323,7 +323,7 @@ export class MetricsCollector {
     const metric = this._metrics.get(name);
     if (!(metric instanceof Histogram)) {
       throw new Error(
-        `Metric '${name}' already exists with type ${metric.constructor.name}, not Histogram`,
+        `Metric '${name}' already exists with type ${metric.constructor.name}, not Histogram`
       );
     }
     return metric;
@@ -433,8 +433,8 @@ class Counter {
       total: this._total,
       values: Array.from(this._values.entries()).map(([key, value]) => ({
         labels: this._parseLabelKey(key),
-        value,
-      })),
+        value
+      }))
     };
   }
 
@@ -571,8 +571,8 @@ class Gauge {
       type: this.type,
       values: Array.from(this._values.entries()).map(([key, value]) => ({
         labels: this._parseLabelKey(key),
-        value,
-      })),
+        value
+      }))
     };
   }
 
@@ -730,7 +730,7 @@ class Histogram {
     const allKeys = new Set([
       ...this._observations.keys(),
       ...this._sums.keys(),
-      ...this._counts.keys(),
+      ...this._counts.keys()
     ]);
 
     const values = [];
@@ -743,20 +743,20 @@ class Histogram {
       for (const boundary of this.buckets) {
         bucketEntries.push({
           le: boundary,
-          count: buckets.get(boundary) ?? 0,
+          count: buckets.get(boundary) ?? 0
         });
       }
       // +Inf bucket
       bucketEntries.push({
         le: '+Inf',
-        count: buckets.get('+Inf') ?? 0,
+        count: buckets.get('+Inf') ?? 0
       });
 
       values.push({
         labels: this._parseLabelKey(key),
         sum,
         count,
-        buckets: bucketEntries,
+        buckets: bucketEntries
       });
     }
 
@@ -765,7 +765,7 @@ class Histogram {
       description: this.description,
       type: this.type,
       buckets: this.buckets,
-      values,
+      values
     };
   }
 
@@ -793,7 +793,7 @@ class Histogram {
     const allKeys = new Set([
       ...this._observations.keys(),
       ...this._sums.keys(),
-      ...this._counts.keys(),
+      ...this._counts.keys()
     ]);
 
     for (const key of allKeys) {
@@ -871,38 +871,38 @@ export function createDefaultMetrics(metrics) {
     /** Counter: total tool calls, labeled by tool name and status */
     toolCallsTotal: metrics.createCounter(
       'tool_calls_total',
-      'Total number of tool calls, partitioned by tool and status',
+      'Total number of tool calls, partitioned by tool and status'
     ),
 
     /** Gauge: currently active sessions */
     sessionsActive: metrics.createGauge(
       'sessions_active',
-      'Number of currently active sessions',
+      'Number of currently active sessions'
     ),
 
     /** Counter: total permission checks, labeled by result (allowed/blocked) */
     permissionChecksTotal: metrics.createCounter(
       'permission_checks_total',
-      'Total number of permission checks, partitioned by result',
+      'Total number of permission checks, partitioned by result'
     ),
 
     /** Counter: total session compactions */
     compactionTotal: metrics.createCounter(
       'compaction_total',
-      'Total number of session compactions performed',
+      'Total number of session compactions performed'
     ),
 
     /** Counter: total errors, labeled by error type */
     errorsTotal: metrics.createCounter(
       'errors_total',
-      'Total number of errors, partitioned by error type',
+      'Total number of errors, partitioned by error type'
     ),
 
     /** Histogram: tool execution latency in milliseconds */
     toolLatencyMs: metrics.createHistogram(
       'tool_latency_ms',
-      'Tool execution latency in milliseconds',
-    ),
+      'Tool execution latency in milliseconds'
+    )
   };
 }
 
@@ -916,7 +916,7 @@ export function createDefaultMetrics(metrics) {
 const HEALTH_STATUS = Object.freeze({
   HEALTHY: 'healthy',
   DEGRADED: 'degraded',
-  UNHEALTHY: 'unhealthy',
+  UNHEALTHY: 'unhealthy'
 });
 
 /**
@@ -954,7 +954,7 @@ export class HealthChecker {
     this._checks.set(name, {
       fn: checkFn,
       critical: options.critical ?? true,
-      timeout: options.timeout ?? 5000,
+      timeout: options.timeout ?? 5000
     });
   }
 
@@ -1002,7 +1002,7 @@ export class HealthChecker {
           name: 'unknown',
           status: HEALTH_STATUS.UNHEALTHY,
           message: `Health check threw: ${result.reason?.message ?? String(result.reason)}`,
-          duration: 0,
+          duration: 0
         });
         hasUnhealthy = true;
       }
@@ -1021,7 +1021,7 @@ export class HealthChecker {
       status: overallStatus,
       timestamp: new Date().toISOString(),
       duration: Date.now() - startTime,
-      checks: checkResults,
+      checks: checkResults
     };
   }
 
@@ -1052,7 +1052,7 @@ export class HealthChecker {
           name,
           status: HEALTH_STATUS.UNHEALTHY,
           message: `Invalid status '${status}' returned from health check`,
-          duration,
+          duration
         };
       }
 
@@ -1066,7 +1066,7 @@ export class HealthChecker {
         status: effectiveStatus,
         message: result.message ?? '',
         duration,
-        ...(result.metrics ? { metrics: result.metrics } : {}),
+        ...(result.metrics ? { metrics: result.metrics } : {})
       };
     } catch (err) {
       const duration = Date.now() - start;
@@ -1077,7 +1077,7 @@ export class HealthChecker {
         message: isTimeout
           ? `Health check timed out after ${entry.timeout}ms`
           : `Health check failed: ${err.message}`,
-        duration,
+        duration
       };
     }
   }
@@ -1128,7 +1128,7 @@ export class HealthChecker {
           clearTimeout(timer);
           if (signal) signal.removeEventListener('abort', onAbort);
           reject(err);
-        },
+        }
       );
     });
   }
@@ -1173,7 +1173,7 @@ export class HealthChecker {
 export function integrateWithPlugin(plugin, options = {}) {
   if (!plugin || typeof plugin.register !== 'function') {
     throw new Error(
-      'integrateWithPlugin requires a plugin object with a register(api) function',
+      'integrateWithPlugin requires a plugin object with a register(api) function'
     );
   }
 
@@ -1183,7 +1183,7 @@ export function integrateWithPlugin(plugin, options = {}) {
   const logger = options.logger ?? new Logger({
     level: options.logLevel ?? 'info',
     service: plugin.id ?? 'harness-ranger',
-    prettyPrint: options.prettyPrint ?? false,
+    prettyPrint: options.prettyPrint ?? false
   });
 
   const metrics = options.metrics ?? new MetricsCollector();
@@ -1203,10 +1203,10 @@ export function integrateWithPlugin(plugin, options = {}) {
       return {
         status: HEALTH_STATUS.HEALTHY,
         message: `${metricCount} metrics registered`,
-        metrics: { metricCount },
+        metrics: { metricCount }
       };
     },
-    { critical: false },
+    { critical: false }
   );
 
   // ---------------------------------------------------------------------------
@@ -1240,9 +1240,9 @@ export function integrateWithPlugin(plugin, options = {}) {
             version: plugin.version ?? 'unknown',
             uptime: process.uptime(),
             health: healthResult,
-            metrics: metrics.getMetrics(),
+            metrics: metrics.getMetrics()
           };
-        },
+        }
       };
 
       // -----------------------------------------------------------------------
@@ -1278,7 +1278,7 @@ export function integrateWithPlugin(plugin, options = {}) {
                 logger.warn('Tool call blocked', {
                   tool: toolName,
                   reason: result.reason,
-                  duration,
+                  duration
                 });
               } else {
                 defaultMetrics.toolCallsTotal.inc({ tool: toolName, status: 'allowed' });
@@ -1294,7 +1294,7 @@ export function integrateWithPlugin(plugin, options = {}) {
               logger.error('Tool call error', {
                 tool: toolName,
                 error: err.message,
-                duration,
+                duration
               });
 
               throw err;
@@ -1317,7 +1317,7 @@ export function integrateWithPlugin(plugin, options = {}) {
                 defaultMetrics.errorsTotal.inc({ type: 'tool_result', tool: toolName });
                 logger.error('Tool returned error', {
                   tool: toolName,
-                  error: typeof hasError === 'string' ? hasError : 'unknown',
+                  error: typeof hasError === 'string' ? hasError : 'unknown'
                 });
               }
 
@@ -1326,7 +1326,7 @@ export function integrateWithPlugin(plugin, options = {}) {
               defaultMetrics.errorsTotal.inc({ type: 'after_tool_call', tool: toolName });
               logger.error('Error in after_tool_call handler', {
                 tool: toolName,
-                error: err.message,
+                error: err.message
               });
               throw err;
             }
@@ -1383,7 +1383,7 @@ export function integrateWithPlugin(plugin, options = {}) {
           /** Reset all metrics */
           resetMetrics() {
             metrics.reset();
-          },
+          }
         });
       }
 
@@ -1391,7 +1391,7 @@ export function integrateWithPlugin(plugin, options = {}) {
       // Call the original plugin register
       // -----------------------------------------------------------------------
       plugin.register(api);
-    },
+    }
   };
 }
 

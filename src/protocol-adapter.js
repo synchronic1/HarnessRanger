@@ -74,7 +74,7 @@ function detectOpenAI(response) {
   if (!Array.isArray(toolCalls) || toolCalls.length === 0) return 0;
   // Verify at least one entry has the expected function structure
   const valid = toolCalls.some(
-    tc => tc?.function?.name && typeof tc.function.name === 'string',
+    tc => tc?.function?.name && typeof tc.function.name === 'string'
   );
   return valid ? 1.0 : 0.3;
 }
@@ -93,7 +93,7 @@ function detectAnthropic(response) {
   const content = response.content;
   if (!Array.isArray(content) || content.length === 0) return 0;
   const valid = content.some(
-    item => item?.type === 'tool_use' && item?.name && typeof item.name === 'string',
+    item => item?.type === 'tool_use' && item?.name && typeof item.name === 'string'
   );
   return valid ? 1.0 : 0;
 }
@@ -114,7 +114,7 @@ function detectOllama(response) {
   const toolCalls = message.tool_calls;
   if (!Array.isArray(toolCalls) || toolCalls.length === 0) return 0;
   const valid = toolCalls.some(
-    tc => tc?.function?.name && typeof tc.function.name === 'string',
+    tc => tc?.function?.name && typeof tc.function.name === 'string'
   );
   return valid ? 1.0 : 0.3;
 }
@@ -226,7 +226,7 @@ function normalizeOpenAI(response) {
       toolName: tc.function.name,
       toolArgs: args,
       source: 'openai',
-      confidence: 1.0,
+      confidence: 1.0
     });
   }
 
@@ -251,7 +251,7 @@ function normalizeAnthropic(response) {
       toolName: item.name,
       toolArgs: item.input && typeof item.input === 'object' ? item.input : {},
       source: 'anthropic',
-      confidence: 1.0,
+      confidence: 1.0
     });
   }
 
@@ -290,7 +290,7 @@ function normalizeOllama(response) {
       toolName: tc.function.name,
       toolArgs: args,
       source: 'ollama',
-      confidence: 1.0,
+      confidence: 1.0
     });
   }
 
@@ -326,7 +326,7 @@ function normalizeTextToolCall(response) {
       toolName,
       toolArgs: item.toolArgs || item.arguments || item.args || item.input || {},
       source: 'text-tool-call',
-      confidence: 1.0,
+      confidence: 1.0
     });
   }
 
@@ -361,7 +361,7 @@ function normalizeXmlTool(response) {
 
     // Try multiple possible argument tag names in priority order
     const argsTagMatch = body.match(
-      /<(?:args|arguments|input|params|parameters)>([\s\S]*?)<\/(?:args|arguments|input|params|parameters)>/i,
+      /<(?:args|arguments|input|params|parameters)>([\s\S]*?)<\/(?:args|arguments|input|params|parameters)>/i
     );
 
     let toolArgs = {};
@@ -391,7 +391,7 @@ function normalizeXmlTool(response) {
       toolName,
       toolArgs,
       source: 'xml-tool',
-      confidence: 1.0,
+      confidence: 1.0
     });
   }
 
@@ -428,7 +428,7 @@ function normalizeJsonMarkdown(response) {
         toolName,
         toolArgs: item.toolArgs || item.arguments || item.args || item.input || {},
         source: 'json-markdown',
-        confidence: 0.8,
+        confidence: 0.8
       });
     }
   }
@@ -449,7 +449,7 @@ export class ProtocolAdapter {
   constructor(config = {}) {
     this.config = {
       silentFailureThreshold: 0,
-      ...config,
+      ...config
     };
 
     /** @type {Map<string, NormalizerEntry>} */
@@ -497,12 +497,12 @@ export class ProtocolAdapter {
   registerNormalizer(name, detector, normalizer) {
     if (typeof detector !== 'function') {
       throw new Error(
-        `ProtocolAdapter.registerNormalizer: detector for '${name}' must be a function`,
+        `ProtocolAdapter.registerNormalizer: detector for '${name}' must be a function`
       );
     }
     if (typeof normalizer !== 'function') {
       throw new Error(
-        `ProtocolAdapter.registerNormalizer: normalizer for '${name}' must be a function`,
+        `ProtocolAdapter.registerNormalizer: normalizer for '${name}' must be a function`
       );
     }
     this.normalizers.set(name, { detector, normalizer });
@@ -543,7 +543,7 @@ export class ProtocolAdapter {
     return {
       format: bestScore > 0 ? bestFormat : null,
       confidence: bestScore,
-      scores,
+      scores
     };
   }
 
@@ -565,7 +565,7 @@ export class ProtocolAdapter {
     if (!Array.isArray(sentTools) || sentTools.length === 0) {
       return {
         silentFailure: false,
-        detail: 'No tools were sent in the request',
+        detail: 'No tools were sent in the request'
       };
     }
 
@@ -580,7 +580,7 @@ export class ProtocolAdapter {
       if (hasToolCalls) {
         return {
           silentFailure: false,
-          detail: `Format detected: ${detection.format} (confidence: ${detection.confidence.toFixed(2)}), ${normalized.length} tool call(s) extracted`,
+          detail: `Format detected: ${detection.format} (confidence: ${detection.confidence.toFixed(2)}), ${normalized.length} tool call(s) extracted`
         };
       }
 
@@ -590,7 +590,7 @@ export class ProtocolAdapter {
       // function.name, etc.)
       return {
         silentFailure: true,
-        detail: `Format detected as '${detection.format}' (confidence: ${detection.confidence.toFixed(2)}) but normalizer extracted zero tool calls — malformed tool syntax`,
+        detail: `Format detected as '${detection.format}' (confidence: ${detection.confidence.toFixed(2)}) but normalizer extracted zero tool calls — malformed tool syntax`
       };
     }
 
@@ -599,7 +599,7 @@ export class ProtocolAdapter {
       const preview = response.trim().slice(0, 120);
       return {
         silentFailure: false,
-        detail: `Model responded with text instead of tool calls: "${preview}${response.trim().length > 120 ? '...' : ''}"`,
+        detail: `Model responded with text instead of tool calls: "${preview}${response.trim().length > 120 ? '...' : ''}"`
       };
     }
 
@@ -613,21 +613,21 @@ export class ProtocolAdapter {
       if (contentText && typeof contentText === 'string' && contentText.trim().length > 0) {
         return {
           silentFailure: false,
-          detail: 'Response has text content but no tool calls — model chose not to use tools',
+          detail: 'Response has text content but no tool calls — model chose not to use tools'
         };
       }
 
       // Object has no content and no tool calls — possible silent failure
       return {
         silentFailure: true,
-        detail: `Sent ${sentTools.length} tool(s) but response contains neither tool calls nor text content`,
+        detail: `Sent ${sentTools.length} tool(s) but response contains neither tool calls nor text content`
       };
     }
 
     // Response is empty, null, or unrecognized type
     return {
       silentFailure: true,
-      detail: `Sent ${sentTools.length} tool(s) but response is empty or unrecognized (type: ${typeof response})`,
+      detail: `Sent ${sentTools.length} tool(s) but response is empty or unrecognized (type: ${typeof response})`
     };
   }
 
@@ -654,7 +654,7 @@ export class ProtocolAdapter {
     if (response == null) {
       return {
         calls: [],
-        silentFailure: this.detectSilentFailure(response, sentTools),
+        silentFailure: this.detectSilentFailure(response, sentTools)
       };
     }
 
@@ -674,9 +674,9 @@ export class ProtocolAdapter {
           allCalls.length === 0
             ? this.detectSilentFailure(response, sentTools)
             : {
-                silentFailure: false,
-                detail: `${allCalls.length} tool call(s) extracted from ${response.length} response(s)`,
-              },
+              silentFailure: false,
+              detail: `${allCalls.length} tool call(s) extracted from ${response.length} response(s)`
+            }
       };
     }
 
@@ -698,8 +698,8 @@ export class ProtocolAdapter {
             calls,
             silentFailure: {
               silentFailure: false,
-              detail: `Format: ${name}, ${calls.length} call(s) extracted (confidence: ${score.toFixed(2)})`,
-            },
+              detail: `Format: ${name}, ${calls.length} call(s) extracted (confidence: ${score.toFixed(2)})`
+            }
           };
         }
       } catch {
@@ -713,7 +713,7 @@ export class ProtocolAdapter {
     // -----------------------------------------------------------------------
     return {
       calls: [],
-      silentFailure: this.detectSilentFailure(response, sentTools),
+      silentFailure: this.detectSilentFailure(response, sentTools)
     };
   }
 }

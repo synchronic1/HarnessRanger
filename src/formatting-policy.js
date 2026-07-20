@@ -46,7 +46,7 @@ const RULE_CATEGORIES = {
   prose_rules: 'prose_rules',
   header_rules: 'header_rules',
   anti_engagement: 'anti_engagement',
-  citation_rules: 'citation_rules',
+  citation_rules: 'citation_rules'
 };
 
 /**
@@ -87,13 +87,13 @@ export const DEFAULT_RULES = [
     examples: [
       {
         good: 'The proposal has three key benefits:\n- Reduces latency by 40% through edge caching.\n- Lowers operational costs with auto-scaling.\n- Improves developer velocity via simplified deployment.',
-        bad: 'The proposal has these benefits:\n- Reduces latency.',
+        bad: 'The proposal has these benefits:\n- Reduces latency.'
       },
       {
         good: 'I cannot process that request because it requires admin credentials.',
-        bad: 'I cannot process that request:\n- Requires admin credentials.',
-      },
-    ],
+        bad: 'I cannot process that request:\n- Requires admin credentials.'
+      }
+    ]
   },
   {
     name: 'bullet_rules__parallel_structure',
@@ -107,9 +107,9 @@ export const DEFAULT_RULES = [
     examples: [
       {
         good: '- Installs in under 30 seconds.\n- Requires no external dependencies.\n- Supports all major platforms.',
-        bad: '- Installing in under 30 seconds.\n- No external dependencies required.\n- It supports all major platforms.',
-      },
-    ],
+        bad: '- Installing in under 30 seconds.\n- No external dependencies required.\n- It supports all major platforms.'
+      }
+    ]
   },
   {
     name: 'bullet_rules__no_nesting',
@@ -123,9 +123,9 @@ export const DEFAULT_RULES = [
     examples: [
       {
         good: '- Core feature A with sub-capabilities X, Y, and Z.\n- Core feature B with sub-capabilities W and V.',
-        bad: '- Core feature A\n  - Sub-capability X\n  - Sub-capability Y\n- Core feature B',
-      },
-    ],
+        bad: '- Core feature A\n  - Sub-capability X\n  - Sub-capability Y\n- Core feature B'
+      }
+    ]
   },
 
   // -----------------------------------------------------------------------
@@ -143,9 +143,9 @@ export const DEFAULT_RULES = [
     examples: [
       {
         good: 'The system architecture consists of three layers. The presentation layer handles user interaction through a React-based UI. The business logic layer processes requests through a set of microservices. The data layer persists state across a distributed PostgreSQL cluster.',
-        bad: 'System architecture:\n- Presentation layer: React-based UI\n- Business logic: Microservices\n- Data layer: PostgreSQL cluster',
-      },
-    ],
+        bad: 'System architecture:\n- Presentation layer: React-based UI\n- Business logic: Microservices\n- Data layer: PostgreSQL cluster'
+      }
+    ]
   },
   {
     name: 'prose_rules__single_paragraph_minimum',
@@ -159,9 +159,9 @@ export const DEFAULT_RULES = [
     examples: [
       {
         good: 'The migration completed successfully. All 14 services were redeployed without downtime. The rollback plan was not triggered.',
-        bad: 'The migration completed successfully.',
-      },
-    ],
+        bad: 'The migration completed successfully.'
+      }
+    ]
   },
   {
     name: 'prose_rules__no_mixed_format',
@@ -175,9 +175,9 @@ export const DEFAULT_RULES = [
     examples: [
       {
         good: 'The deployment had three issues. First, the database migration timed out. Second, the CDN cache was stale. Third, the health check endpoint returned 503.',
-        bad: 'The deployment had three issues:\n- Database migration timed out\nSecond, the CDN cache was stale.\n- Health check returned 503',
-      },
-    ],
+        bad: 'The deployment had three issues:\n- Database migration timed out\nSecond, the CDN cache was stale.\n- Health check returned 503'
+      }
+    ]
   },
 
   // -----------------------------------------------------------------------
@@ -195,9 +195,9 @@ export const DEFAULT_RULES = [
     examples: [
       {
         good: '## Performance Analysis\n\n[3+ paragraphs of analysis follow...]',
-        bad: '## Introduction\n\nShort intro paragraph.\n\n## Details\n\nAnother short paragraph.',
-      },
-    ],
+        bad: '## Introduction\n\nShort intro paragraph.\n\n## Details\n\nAnother short paragraph.'
+      }
+    ]
   },
   {
     name: 'header_rules__hierarchy',
@@ -211,9 +211,9 @@ export const DEFAULT_RULES = [
     examples: [
       {
         good: '## Architecture\n\n### Frontend\n\n### Backend\n\n## Deployment',
-        bad: '# Architecture\n\n#### Frontend\n\n## Backend',
-      },
-    ],
+        bad: '# Architecture\n\n#### Frontend\n\n## Backend'
+      }
+    ]
   },
   {
     name: 'header_rules__descriptive_names',
@@ -228,9 +228,9 @@ export const DEFAULT_RULES = [
     examples: [
       {
         good: '## Database Migration Strategy\n## Error Rate Analysis for Q3',
-        bad: '## Introduction\n## Details\n## Conclusion',
-      },
-    ],
+        bad: '## Introduction\n## Details\n## Conclusion'
+      }
+    ]
   },
 
   // -----------------------------------------------------------------------
@@ -251,9 +251,9 @@ export const DEFAULT_RULES = [
     examples: [
       {
         good: 'Here is the refactored module. All tests pass.',
-        bad: 'I really enjoyed working on this refactor! Let me know if you have more code for me to improve.',
-      },
-    ],
+        bad: 'I really enjoyed working on this refactor! Let me know if you have more code for me to improve.'
+      }
+    ]
   },
   {
     name: 'anti_engagement__no_gratitude_framing',
@@ -267,9 +267,9 @@ export const DEFAULT_RULES = [
     examples: [
       {
         good: 'The report has been generated and saved to reports/q3-analysis.pdf.',
-        bad: 'Thank you so much for letting me help with this! I hope my report meets your expectations!',
-      },
-    ],
+        bad: 'Thank you so much for letting me help with this! I hope my report meets your expectations!'
+      }
+    ]
   },
 
   // -----------------------------------------------------------------------
@@ -287,9 +287,9 @@ export const DEFAULT_RULES = [
     examples: [
       {
         good: 'According to the documentation (https://example.com/docs), the API rate limit is 100 requests per minute.',
-        bad: 'The documentation says: "The API rate limit is 100 requests per minute."',
-      },
-    ],
+        bad: 'The documentation says: "The API rate limit is 100 requests per minute."'
+      }
+    ]
   },
   {
     name: 'citation_rules__url_required',
@@ -303,9 +303,9 @@ export const DEFAULT_RULES = [
     examples: [
       {
         good: 'The framework supports WebSocket connections natively (https://example.com/websocket-guide).',
-        bad: 'The framework supports WebSocket connections natively (see the docs).',
-      },
-    ],
+        bad: 'The framework supports WebSocket connections natively (see the docs).'
+      }
+    ]
   },
   {
     name: 'citation_rules__no_chain_citations',
@@ -320,10 +320,10 @@ export const DEFAULT_RULES = [
     examples: [
       {
         good: 'The vulnerability was disclosed in CVE-2024-1234 (https://nvd.nist.gov/vuln/detail/CVE-2024-1234).',
-        bad: 'According to a blog post (https://blog.example.com) that cites a security advisory...',
-      },
-    ],
-  },
+        bad: 'According to a blog post (https://blog.example.com) that cites a security advisory...'
+      }
+    ]
+  }
 ];
 
 // =========================================================================
@@ -363,7 +363,7 @@ function hasEngagementFishing(response) {
     /(feel\s+free|don'?t\s+hesitate)\s+to\s+(ask|reach\s+out)/i,
     /(hope|glad)\s+(this|that|i)\s+(helps?|was\s+helpful)/i,
     /(happy|glad)\s+to\s+(help|assist)\s+(further|with\s+anything)/i,
-    /(can|may)\s+i\s+(help\s+you\s+with|assist\s+you\s+with)\s+(anything|something)\s+else/i,
+    /(can|may)\s+i\s+(help\s+you\s+with|assist\s+you\s+with)\s+(anything|something)\s+else/i
   ];
   return patterns.some((p) => p.test(response));
 }
@@ -481,7 +481,7 @@ function hasGenericHeaders(response) {
     /^##?\s+Conclusion\s*$/m,
     /^##?\s+Background\s*$/m,
     /^##?\s+Overview\s*$/m,
-    /^##?\s+Summary\s*$/m,
+    /^##?\s+Summary\s*$/m
   ];
   return genericHeaders.some((p) => p.test(response));
 }
@@ -508,7 +508,7 @@ function hasSelfPromotion(response) {
   const patterns = [
     /(i'?ve?\s+)?(really\s+)?(enjoyed|loved|appreciated)\s+(working\s+on|helping\s+with)/i,
     /(hope|wish)\s+(you'?ll|we\s+can)\s+(work|chat|talk)\s+(again|more|soon)/i,
-    /(thank\s+you\s+so\s+much|thanks\s+a\s+lot)\s+(for\s+letting|that\s+you\s+let)/i,
+    /(thank\s+you\s+so\s+much|thanks\s+a\s+lot)\s+(for\s+letting|that\s+you\s+let)/i
   ];
   return patterns.some((p) => p.test(response));
 }
@@ -524,7 +524,7 @@ function hasGratitudeFraming(response) {
     /(thank\s+you\s+){2,}/i,
     /(so\s+)?(grateful|thankful)\s+(for|that)/i,
     /apologize\s+for\s+taking\s+(so\s+)?(long|much\s+time)/i,
-    /sorry\s+(for|about)\s+(the\s+)?(delay|wait|time)/i,
+    /sorry\s+(for|about)\s+(the\s+)?(delay|wait|time)/i
   ];
   return patterns.some((p) => p.test(response));
 }
@@ -539,7 +539,7 @@ function hasChainCitations(response) {
   const patterns = [
     /according\s+to\s+a\s+(blog\s+post|article|report)\s+that\s+(cites|references)/i,
     /as\s+reported\s+by\s+\w+\s+(citing|quoting)/i,
-    /a\s+\w+\s+(study|report)\s+cited\s+by/i,
+    /a\s+\w+\s+(study|report)\s+cited\s+by/i
   ];
   return patterns.some((p) => p.test(response));
 }
@@ -598,7 +598,7 @@ export class FormattingPolicy {
         : [],
       examples: Array.isArray(rule.examples)
         ? rule.examples.map((e) => ({ good: e.good, bad: e.bad }))
-        : [],
+        : []
     });
 
     return this;
@@ -712,7 +712,7 @@ export class FormattingPolicy {
 
       if (rule.allowedMarkers.length > 0) {
         parts.push(
-          `Allowed markers: ${rule.allowedMarkers.map((m) => `"${m}"`).join(', ')}.`,
+          `Allowed markers: ${rule.allowedMarkers.map((m) => `"${m}"`).join(', ')}.`
         );
       }
 
@@ -787,7 +787,7 @@ export class FormattingPolicy {
     return {
       violations,
       warnings,
-      score,
+      score
     };
   }
 
@@ -802,172 +802,172 @@ export class FormattingPolicy {
    */
   _checkRule(response, rule, violations, warnings) {
     switch (rule.name) {
-      // ---- bullet_rules ----
-      case 'bullet_rules__use_judiciously':
-        if (hasBulletPoints(response)) {
-          // Check for bullets in forbidden contexts (decline patterns)
-          if (/cannot\s+|unable\s+|not\s+(able|possible)|decline|denied/i.test(response)) {
-            violations.push(
-              `${rule.name}: ${rule.description}`,
-            );
-          }
-        }
-        break;
-
-      case 'bullet_rules__parallel_structure':
-        // This is a heuristic check — flag for manual review
-        if (hasBulletPoints(response)) {
-          warnings.push(
-            `${rule.name}: ${rule.description} (heuristic — verify manually)`,
-          );
-        }
-        break;
-
-      case 'bullet_rules__no_nesting':
-        if (hasNestedBullets(response)) {
+    // ---- bullet_rules ----
+    case 'bullet_rules__use_judiciously':
+      if (hasBulletPoints(response)) {
+        // Check for bullets in forbidden contexts (decline patterns)
+        if (/cannot\s+|unable\s+|not\s+(able|possible)|decline|denied/i.test(response)) {
           violations.push(
-            `${rule.name}: ${rule.description}`,
+            `${rule.name}: ${rule.description}`
           );
         }
-        break;
+      }
+      break;
+
+    case 'bullet_rules__parallel_structure':
+      // This is a heuristic check — flag for manual review
+      if (hasBulletPoints(response)) {
+        warnings.push(
+          `${rule.name}: ${rule.description} (heuristic — verify manually)`
+        );
+      }
+      break;
+
+    case 'bullet_rules__no_nesting':
+      if (hasNestedBullets(response)) {
+        violations.push(
+          `${rule.name}: ${rule.description}`
+        );
+      }
+      break;
 
       // ---- prose_rules ----
-      case 'prose_rules__prefer_paragraphs':
-        // Only flag if bullets are used in a context that should be prose
-        if (hasBulletPoints(response)) {
-          warnings.push(
-            `${rule.name}: ${rule.description} (verify context requires prose)`,
-          );
-        }
-        break;
+    case 'prose_rules__prefer_paragraphs':
+      // Only flag if bullets are used in a context that should be prose
+      if (hasBulletPoints(response)) {
+        warnings.push(
+          `${rule.name}: ${rule.description} (verify context requires prose)`
+        );
+      }
+      break;
 
-      case 'prose_rules__single_paragraph_minimum':
-        // Check for single-sentence paragraphs
-        {
-          const paragraphs = response
-            .split(/\n\n+/)
-            .filter((p) => p.trim().length > 0);
-          for (const para of paragraphs) {
-            const sentences = para
-              .split(/[.!?](?:\s|$)/)
-              .filter((s) => s.trim().length > 0);
-            if (sentences.length === 1 && para.trim().length > 0) {
-              warnings.push(
-                `${rule.name}: Found single-sentence paragraph: "${para.trim().slice(0, 60)}..."`,
-              );
-            }
-          }
-        }
-        break;
-
-      case 'prose_rules__no_mixed_format':
-        if (hasMixedFormat(response)) {
-          violations.push(
-            `${rule.name}: ${rule.description}`,
-          );
-        }
-        break;
-
-      // ---- header_rules ----
-      case 'header_rules__minimal_headers':
-        if (hasHeadersInShortResponse(response)) {
-          violations.push(
-            `${rule.name}: ${rule.description}`,
-          );
-        }
-        break;
-
-      case 'header_rules__hierarchy':
-        if (hasSkippedHeaderLevels(response)) {
-          violations.push(
-            `${rule.name}: ${rule.description}`,
-          );
-        }
-        break;
-
-      case 'header_rules__descriptive_names':
-        if (hasGenericHeaders(response)) {
-          violations.push(
-            `${rule.name}: ${rule.description}`,
-          );
-        }
-        // Check max length
-        if (rule.maxLength !== null) {
-          const headerLines = response
-            .split('\n')
-            .filter((l) => /^#{2,6}\s/.test(l));
-          for (const h of headerLines) {
-            const text = h.replace(/^#+\s*/, '');
-            if (text.length > rule.maxLength) {
-              violations.push(
-                `${rule.name}: Header "${text.slice(0, 40)}..." exceeds ${rule.maxLength} characters`,
-              );
-            }
-          }
-        }
-        break;
-
-      // ---- anti_engagement ----
-      case 'anti_engagement__no_follow_up_fishing':
-        if (hasEngagementFishing(response)) {
-          violations.push(
-            `${rule.name}: ${rule.description}`,
-          );
-        }
-        break;
-
-      case 'anti_engagement__no_self_promotion':
-        if (hasSelfPromotion(response)) {
-          violations.push(
-            `${rule.name}: ${rule.description}`,
-          );
-        }
-        break;
-
-      case 'anti_engagement__no_gratitude_framing':
-        if (hasGratitudeFraming(response)) {
-          violations.push(
-            `${rule.name}: ${rule.description}`,
-          );
-        }
-        break;
-
-      // ---- citation_rules ----
-      case 'citation_rules__no_verbatim_quotes':
-        if (hasVerbatimQuotes(response)) {
-          violations.push(
-            `${rule.name}: ${rule.description}`,
-          );
-        }
-        break;
-
-      case 'citation_rules__url_required':
-        // Only flag if the response makes factual claims without URLs
-        // Heuristic: look for "according to", "per the", "as documented" without a URL nearby
-        {
-          const citationPhrases = response.match(
-            /(according\s+to|per\s+(the|our)|as\s+(documented|stated|described|noted)|references?\s+(the|our)|source\s+(says|states|indicates))/gi,
-          );
-          if (citationPhrases && !hasSourceUrls(response)) {
-            violations.push(
-              `${rule.name}: ${rule.description}`,
+    case 'prose_rules__single_paragraph_minimum':
+      // Check for single-sentence paragraphs
+      {
+        const paragraphs = response
+          .split(/\n\n+/)
+          .filter((p) => p.trim().length > 0);
+        for (const para of paragraphs) {
+          const sentences = para
+            .split(/[.!?](?:\s|$)/)
+            .filter((s) => s.trim().length > 0);
+          if (sentences.length === 1 && para.trim().length > 0) {
+            warnings.push(
+              `${rule.name}: Found single-sentence paragraph: "${para.trim().slice(0, 60)}..."`
             );
           }
         }
-        break;
+      }
+      break;
 
-      case 'citation_rules__no_chain_citations':
-        if (hasChainCitations(response)) {
+    case 'prose_rules__no_mixed_format':
+      if (hasMixedFormat(response)) {
+        violations.push(
+          `${rule.name}: ${rule.description}`
+        );
+      }
+      break;
+
+      // ---- header_rules ----
+    case 'header_rules__minimal_headers':
+      if (hasHeadersInShortResponse(response)) {
+        violations.push(
+          `${rule.name}: ${rule.description}`
+        );
+      }
+      break;
+
+    case 'header_rules__hierarchy':
+      if (hasSkippedHeaderLevels(response)) {
+        violations.push(
+          `${rule.name}: ${rule.description}`
+        );
+      }
+      break;
+
+    case 'header_rules__descriptive_names':
+      if (hasGenericHeaders(response)) {
+        violations.push(
+          `${rule.name}: ${rule.description}`
+        );
+      }
+      // Check max length
+      if (rule.maxLength !== null) {
+        const headerLines = response
+          .split('\n')
+          .filter((l) => /^#{2,6}\s/.test(l));
+        for (const h of headerLines) {
+          const text = h.replace(/^#+\s*/, '');
+          if (text.length > rule.maxLength) {
+            violations.push(
+              `${rule.name}: Header "${text.slice(0, 40)}..." exceeds ${rule.maxLength} characters`
+            );
+          }
+        }
+      }
+      break;
+
+      // ---- anti_engagement ----
+    case 'anti_engagement__no_follow_up_fishing':
+      if (hasEngagementFishing(response)) {
+        violations.push(
+          `${rule.name}: ${rule.description}`
+        );
+      }
+      break;
+
+    case 'anti_engagement__no_self_promotion':
+      if (hasSelfPromotion(response)) {
+        violations.push(
+          `${rule.name}: ${rule.description}`
+        );
+      }
+      break;
+
+    case 'anti_engagement__no_gratitude_framing':
+      if (hasGratitudeFraming(response)) {
+        violations.push(
+          `${rule.name}: ${rule.description}`
+        );
+      }
+      break;
+
+      // ---- citation_rules ----
+    case 'citation_rules__no_verbatim_quotes':
+      if (hasVerbatimQuotes(response)) {
+        violations.push(
+          `${rule.name}: ${rule.description}`
+        );
+      }
+      break;
+
+    case 'citation_rules__url_required':
+      // Only flag if the response makes factual claims without URLs
+      // Heuristic: look for "according to", "per the", "as documented" without a URL nearby
+      {
+        const citationPhrases = response.match(
+          /(according\s+to|per\s+(the|our)|as\s+(documented|stated|described|noted)|references?\s+(the|our)|source\s+(says|states|indicates))/gi
+        );
+        if (citationPhrases && !hasSourceUrls(response)) {
           violations.push(
-            `${rule.name}: ${rule.description}`,
+            `${rule.name}: ${rule.description}`
           );
         }
-        break;
+      }
+      break;
 
-      default:
-        // For custom rules, run generic checks
-        this._checkGenericRule(response, rule, violations, warnings);
-        break;
+    case 'citation_rules__no_chain_citations':
+      if (hasChainCitations(response)) {
+        violations.push(
+          `${rule.name}: ${rule.description}`
+        );
+      }
+      break;
+
+    default:
+      // For custom rules, run generic checks
+      this._checkGenericRule(response, rule, violations, warnings);
+      break;
     }
   }
 
@@ -984,7 +984,7 @@ export class FormattingPolicy {
     // Max length check
     if (rule.maxLength !== null && response.length > rule.maxLength) {
       violations.push(
-        `${rule.name}: Response length (${response.length}) exceeds max (${rule.maxLength})`,
+        `${rule.name}: Response length (${response.length}) exceeds max (${rule.maxLength})`
       );
     }
 
@@ -1003,7 +1003,7 @@ export class FormattingPolicy {
       for (const marker of usedMarkers) {
         if (!rule.allowedMarkers.includes(marker)) {
           violations.push(
-            `${rule.name}: Disallowed marker "${marker}" used. Allowed: ${rule.allowedMarkers.join(', ')}`,
+            `${rule.name}: Disallowed marker "${marker}" used. Allowed: ${rule.allowedMarkers.join(', ')}`
           );
         }
       }
@@ -1037,7 +1037,7 @@ export class FormattingPolicy {
       owner: options.owner ?? 'system',
       tags: options.tags ?? ['formatting', 'style'],
       description: 'Formatting and style guidelines for responses',
-      content: content || 'Use bullets only when content has 3+ distinct facets. Bullets must be 1-2 sentences.',
+      content: content || 'Use bullets only when content has 3+ distinct facets. Bullets must be 1-2 sentences.'
     };
   }
 }

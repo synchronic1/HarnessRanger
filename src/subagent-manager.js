@@ -163,7 +163,7 @@ export class SubagentManager {
       throw new Error(
         `Cannot spawn subagent '${config.name}': maximum subagent depth ` +
         `(${MAX_SUBAGENT_DEPTH}) exceeded. Current depth: ${depth}. ` +
-        `Subagents cannot spawn sub-subagents.`
+        'Subagents cannot spawn sub-subagents.'
       );
     }
 
@@ -812,7 +812,7 @@ export class SubagentManager {
       if (!gitTopLevel) {
         console.warn(
           `[subagent-manager] Cannot create worktree for '${subagent.name}': ` +
-          `not in a git repository`
+          'not in a git repository'
         );
         subagent.isolation = 'none';
         return;

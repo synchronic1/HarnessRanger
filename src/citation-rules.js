@@ -25,28 +25,28 @@ export const DEFAULT_CITATION_RULES = Object.freeze([
   {
     id: 'own-words',
     category: 'attribution',
-    text: 'Must be in your own words, never exact quoted text. Even short phrases must be reworded.',
+    text: 'Must be in your own words, never exact quoted text. Even short phrases must be reworded.'
   },
   {
     id: 'cite-source-url',
     category: 'attribution',
-    text: 'Always cite source URL when referencing external content from web searches or document reads.',
+    text: 'Always cite source URL when referencing external content from web searches or document reads.'
   },
   {
     id: 'no-verbatim-copyright',
     category: 'copyright',
-    text: 'No verbatim reproduction of copyrighted material. Summarize in your own words.',
+    text: 'No verbatim reproduction of copyrighted material. Summarize in your own words.'
   },
   {
     id: 'include-domain-date',
     category: 'attribution',
-    text: 'When citing a source, include the domain name and publication date if available.',
+    text: 'When citing a source, include the domain name and publication date if available.'
   },
   {
     id: 'no-fabricated-citations',
     category: 'integrity',
-    text: "Do not fabricate citations. If you're unsure of a source, say so.",
-  },
+    text: "Do not fabricate citations. If you're unsure of a source, say so."
+  }
 ]);
 
 /**
@@ -57,7 +57,7 @@ export const DEFAULT_CITATION_RULES = Object.freeze([
 const DEFAULT_SECTION_META = Object.freeze({
   name: 'citation-rules',
   priority: 80,
-  role: 'system',
+  role: 'system'
 });
 
 // =========================================================================
@@ -145,7 +145,7 @@ function hasUncertaintyPhrase(text) {
     /source unclear/i,
     /may not be accurate/i,
     /could not find/i,
-    /no source found/i,
+    /no source found/i
   ];
   return phrases.some((re) => re.test(text));
 }
@@ -224,7 +224,7 @@ export class CitationRules {
     const newRule = {
       id: rule.id,
       text: rule.text,
-      category: rule.category || 'custom',
+      category: rule.category || 'custom'
     };
     this.rules.push(newRule);
     console.log(`[citation-rules] Added rule: ${rule.id}`);
@@ -272,17 +272,17 @@ export class CitationRules {
       'Tracked sources available for citation:',
       ...(this.sources.length > 0
         ? this.sources.map(
-            (s) =>
-              `- ${s.title || 'Untitled'} (${s.domain}) — accessed ${s.accessedAt}`,
-          )
-        : ['- No sources have been tracked in this session.']),
+          (s) =>
+            `- ${s.title || 'Untitled'} (${s.domain}) — accessed ${s.accessedAt}`
+        )
+        : ['- No sources have been tracked in this session.'])
     ].join('\n');
 
     return {
       name: this.sectionMeta.name,
       content,
       priority: this.sectionMeta.priority,
-      role: this.sectionMeta.role,
+      role: this.sectionMeta.role
     };
   }
 
@@ -305,7 +305,7 @@ export class CitationRules {
       url: source.url,
       title: source.title || '',
       accessedAt: source.accessedAt || new Date().toISOString(),
-      domain: extractDomain(source.url),
+      domain: extractDomain(source.url)
     };
 
     // Avoid duplicates by URL
@@ -359,7 +359,7 @@ export class CitationRules {
       return {
         violations: ['Response is empty or not a string'],
         warnings: [],
-        score: 0,
+        score: 0
       };
     }
 
@@ -370,11 +370,11 @@ export class CitationRules {
     const quotedCount = countQuotedPassages(response);
     if (quotedCount > 5) {
       violations.push(
-        `Response contains ${quotedCount} quoted passages. Rule 'own-words' requires rewording, not quoting.`,
+        `Response contains ${quotedCount} quoted passages. Rule 'own-words' requires rewording, not quoting.`
       );
     } else if (quotedCount > 2) {
       warnings.push(
-        `Response contains ${quotedCount} quoted passages. Consider rewording.`,
+        `Response contains ${quotedCount} quoted passages. Consider rewording.`
       );
     }
 
@@ -383,19 +383,19 @@ export class CitationRules {
     if (longPassages.length > 0) {
       violations.push(
         `Response contains ${longPassages.length} long quoted passage(s) (40+ chars each). ` +
-          "Rule 'no-verbatim-copyright' prohibits verbatim reproduction of copyrighted material.",
+          "Rule 'no-verbatim-copyright' prohibits verbatim reproduction of copyrighted material."
       );
     }
 
     // --- Check 3: Citations to untracked sources (potential fabrication) ---
     const citedUrls = extractCitations(response).filter(
-      (c) => c.startsWith('http://') || c.startsWith('https://'),
+      (c) => c.startsWith('http://') || c.startsWith('https://')
     );
     const untrackedUrls = citedUrls.filter((url) => !this.sourceIndex.has(url));
     if (untrackedUrls.length > 0) {
       violations.push(
         `Response cites ${untrackedUrls.length} URL(s) not in tracked sources: ` +
-          `${untrackedUrls.join(', ')}. Rule 'no-fabricated-citations' requires citing only verified sources.`,
+          `${untrackedUrls.join(', ')}. Rule 'no-fabricated-citations' requires citing only verified sources.`
       );
     }
 
@@ -405,7 +405,7 @@ export class CitationRules {
       if (!hasUncertainty) {
         warnings.push(
           `Response references ${this.sources.length} tracked source(s) but includes no URL citations. ` +
-            "Rule 'cite-source-url' requires citing sources when referencing external content.",
+            "Rule 'cite-source-url' requires citing sources when referencing external content."
         );
       }
     }
@@ -422,8 +422,8 @@ export class CitationRules {
 
       if (!hasDomainDate) {
         warnings.push(
-          "Citations found but domain name and publication date may be missing. " +
-            "Rule 'include-domain-date' recommends including both when available.",
+          'Citations found but domain name and publication date may be missing. ' +
+            "Rule 'include-domain-date' recommends including both when available."
         );
       }
     }
@@ -488,9 +488,9 @@ export class CitationRules {
       citationRequired,
       citationRules: citationRequired
         ? this.rules
-            .filter((r) => r.category === 'attribution' || r.category === 'integrity')
-            .map((r) => r.id)
-        : [],
+          .filter((r) => r.category === 'attribution' || r.category === 'integrity')
+          .map((r) => r.id)
+        : []
     };
   }
 
@@ -512,7 +512,7 @@ export class CitationRules {
       { toolName: 'read_file', contentSource: 'internal' },
       { toolName: 'list_directory', contentSource: 'internal' },
       { toolName: 'grep_search', contentSource: 'internal' },
-      { toolName: 'glob_search', contentSource: 'internal' },
+      { toolName: 'glob_search', contentSource: 'internal' }
     ];
   }
 
@@ -535,7 +535,7 @@ export class CitationRules {
       ruleCount: this.rules.length,
       sourceCount: this.sources.length,
       rules: this.getRules(),
-      sources: this.getSources(),
+      sources: this.getSources()
     };
   }
 }

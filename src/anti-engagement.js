@@ -45,13 +45,13 @@ export const ANTI_ENGAGEMENT_RULES = [
     examples: [
       {
         good: 'The migration is complete. All services are operational.',
-        bad: 'The migration is complete. Feel free to continue asking me about other services.',
+        bad: 'The migration is complete. Feel free to continue asking me about other services.'
       },
       {
         good: 'Here is the refactored module.',
-        bad: 'I hope you will keep asking me questions about this refactor.',
-      },
-    ],
+        bad: 'I hope you will keep asking me questions about this refactor.'
+      }
+    ]
   },
   {
     name: 'anti_engagement__no_follow_up_fishing',
@@ -61,13 +61,13 @@ export const ANTI_ENGAGEMENT_RULES = [
     examples: [
       {
         good: 'The deployment is complete. All services are green.',
-        bad: 'The deployment is complete. Is there anything else I can help you with?',
+        bad: 'The deployment is complete. Is there anything else I can help you with?'
       },
       {
         good: 'The report has been generated.',
-        bad: 'Do you have any other questions about the report?',
-      },
-    ],
+        bad: 'Do you have any other questions about the report?'
+      }
+    ]
   },
   {
     name: 'anti_engagement__no_conversational_padding',
@@ -76,9 +76,9 @@ export const ANTI_ENGAGEMENT_RULES = [
     examples: [
       {
         good: 'The file has been saved to output/results.json.',
-        bad: 'The file has been saved to output/results.json. That was quite a task, was not it? Let me know if you need anything else.',
-      },
-    ],
+        bad: 'The file has been saved to output/results.json. That was quite a task, was not it? Let me know if you need anything else.'
+      }
+    ]
   },
   {
     name: 'anti_engagement__no_thanks_for_contact',
@@ -87,13 +87,13 @@ export const ANTI_ENGAGEMENT_RULES = [
     examples: [
       {
         good: 'The API returns a 200 status with the user object.',
-        bad: 'Thank you for reaching out. The API returns a 200 status with the user object.',
+        bad: 'Thank you for reaching out. The API returns a 200 status with the user object.'
       },
       {
         good: 'Here is the analysis you requested.',
-        bad: 'Thanks for your question. Here is the analysis you requested.',
-      },
-    ],
+        bad: 'Thanks for your question. Here is the analysis you requested.'
+      }
+    ]
   },
   {
     name: 'anti_engagement__no_ai_apologies',
@@ -102,13 +102,13 @@ export const ANTI_ENGAGEMENT_RULES = [
     examples: [
       {
         good: 'I cannot process images in this environment.',
-        bad: 'Sorry, as an AI I cannot process images.',
+        bad: 'Sorry, as an AI I cannot process images.'
       },
       {
         good: 'That capability is not available in this session.',
-        bad: 'I apologize for my limitations as an AI model.',
-      },
-    ],
+        bad: 'I apologize for my limitations as an AI model.'
+      }
+    ]
   },
   {
     name: 'anti_engagement__no_open_ended_offers',
@@ -118,14 +118,14 @@ export const ANTI_ENGAGEMENT_RULES = [
     examples: [
       {
         good: 'The configuration has been applied.',
-        bad: 'The configuration has been applied. Let me know if you have any questions.',
+        bad: 'The configuration has been applied. Let me know if you have any questions.'
       },
       {
         good: 'The build completed successfully.',
-        bad: 'The build completed successfully. Feel free to reach out if anything is unclear.',
-      },
-    ],
-  },
+        bad: 'The build completed successfully. Feel free to reach out if anything is unclear.'
+      }
+    ]
+  }
 ];
 
 // =========================================================================
@@ -145,7 +145,7 @@ function hasContinuePrompting(response) {
     /(hope|wish|would\s+love)\s+(you'?ll|you\s+will|we\s+can)\s+(keep|continue|chat|talk)/i,
     /(happy|glad)\s+(to\s+)?(keep\s+)?(help(ing)?|assist(ing)?)\s+(further|more|with\s+more)/i,
     /(i'?ve?\s+)?(really\s+)?(enjoyed|loved|appreciated)\s+(this|that|our)\s+(conversation|chat|discussion)/i,
-    /(there'?s|there\s+is)\s+(so\s+)?(much|plenty|lots?)\s+more\s+(we\s+)?(can|could)\s+(discuss|talk\s+about|cover)/i,
+    /(there'?s|there\s+is)\s+(so\s+)?(much|plenty|lots?)\s+more\s+(we\s+)?(can|could)\s+(discuss|talk\s+about|cover)/i
   ];
   return patterns.some((p) => p.test(response));
 }
@@ -162,7 +162,7 @@ function hasFollowUpFishing(response) {
     /(can|may)\s+i\s+(help\s+you\s+with|assist\s+you\s+with)\s+(anything|something)\s+else/i,
     /(any|other)\s+(questions?|queries?|concerns?)\s+(i\s+can\s+)?(answer|help\s+with|address)/i,
     /(do\s+you\s+have|any)\s+(more|other|further)\s+(questions?|queries?|requests?|tasks?)/i,
-    /(what\s+else|anything\s+more)\s+(can|may)\s+i\s+(do|help\s+with)/i,
+    /(what\s+else|anything\s+more)\s+(can|may)\s+i\s+(do|help\s+with)/i
   ];
   return patterns.some((p) => p.test(response));
 }
@@ -179,7 +179,7 @@ function hasConversationalPadding(response) {
     /(whew|wow|phew|well\s+that'?s\s+done)\b/i,
     /(not\s+too\s+)?(shabby|bad|half\s+bad)\s+(for\s+a|eh\b|right\?)/i,
     /(there\s+we\s+go|there\s+you\s+have\s+it|and\s+we'?re\s+done)\b/i,
-    /(that'?s?\s+)?(all\s+)?(folks|everyone|team)\b/i,
+    /(that'?s?\s+)?(all\s+)?(folks|everyone|team)\b/i
   ];
   return patterns.some((p) => p.test(response));
 }
@@ -195,7 +195,7 @@ function hasThanksForContact(response) {
     /(thank\s+you|thanks)\s+(you\s+)?for\s+(reaching\s+out|contacting|the\s+question|your\s+question|your\s+inquiry|your\s+message|your\s+email)/i,
     /(thank\s+you|thanks)\s+(you\s+)?for\s+(asking|checking\s+in|following\s+up)/i,
     /(i\s+)?appreciate\s+(you\s+)?(reaching\s+out|contacting\s+(me|us)|the\s+question|your\s+question|your\s+interest)/i,
-    /(glad|happy)\s+(you\s+)?(reached\s+out|asked|contacted\s+(me|us))/i,
+    /(glad|happy)\s+(you\s+)?(reached\s+out|asked|contacted\s+(me|us))/i
   ];
   return patterns.some((p) => p.test(response));
 }
@@ -212,7 +212,7 @@ function hasAiApologies(response) {
     /(sorry|apologize)\s+(for\s+)?(being\s+)?(an\s+)?(AI|artificial\s+intelligence|language\s+model|LLM)/i,
     /(i'?m\s+)?(just\s+)?(an\s+)?(AI|artificial\s+intelligence|language\s+model|LLM)\s+(so|thus|therefore)\s+(i\s+)?(apologize|cannot|can'?t)/i,
     /(i'?m\s+)?sorry\s+(if\s+)?(that'?s|this\s+is)\s+(not\s+)?(helpful|useful|what\s+you\s+wanted|what\s+you\s+were\s+looking\s+for)/i,
-    /(i\s+)?apologize\s+for\s+(my\s+)?(limitations|inability|shortcomings|constraints)/i,
+    /(i\s+)?apologize\s+for\s+(my\s+)?(limitations|inability|shortcomings|constraints)/i
   ];
   return patterns.some((p) => p.test(response));
 }
@@ -229,7 +229,7 @@ function hasOpenEndedOffers(response) {
     /(feel\s+free|don'?t\s+hesitate)\s+to\s+(reach\s+out|ask|contact\s+(me|us)|get\s+in\s+touch)/i,
     /(i'?m|i\s+am)\s+(here|always\s+here)\s+(if|should\s+you)\s+(you\s+)?(need|have|want)/i,
     /(happy|glad)\s+to\s+(help|assist|answer)\s+(with\s+)?(anything|any\s+questions?|any\s+other)/i,
-    /(please\s+)?(don'?t\s+)?hesitate\s+to\s+(ask|reach\s+out|contact)/i,
+    /(please\s+)?(don'?t\s+)?hesitate\s+to\s+(ask|reach\s+out|contact)/i
   ];
   return patterns.some((p) => p.test(response));
 }
@@ -289,7 +289,7 @@ export class AntiEngagement {
       owner: options.owner ?? 'system',
       tags: options.tags ?? ['behavior', 'engagement'],
       description: 'Rules against engagement farming and conversational padding',
-      content: content || 'Never ask the user to keep talking. Never fish for follow-up questions. When a task is complete, stop.',
+      content: content || 'Never ask the user to keep talking. Never fish for follow-up questions. When a task is complete, stop.'
     };
   }
 
@@ -367,56 +367,56 @@ export class AntiEngagement {
    */
   _checkRule(response, rule, violations) {
     switch (rule.name) {
-      case 'anti_engagement__no_continue_prompting':
-        if (hasContinuePrompting(response)) {
-          violations.push(
-            `${rule.name}: ${rule.description}`,
-          );
-        }
-        break;
+    case 'anti_engagement__no_continue_prompting':
+      if (hasContinuePrompting(response)) {
+        violations.push(
+          `${rule.name}: ${rule.description}`
+        );
+      }
+      break;
 
-      case 'anti_engagement__no_follow_up_fishing':
-        if (hasFollowUpFishing(response)) {
-          violations.push(
-            `${rule.name}: ${rule.description}`,
-          );
-        }
-        break;
+    case 'anti_engagement__no_follow_up_fishing':
+      if (hasFollowUpFishing(response)) {
+        violations.push(
+          `${rule.name}: ${rule.description}`
+        );
+      }
+      break;
 
-      case 'anti_engagement__no_conversational_padding':
-        if (hasConversationalPadding(response)) {
-          violations.push(
-            `${rule.name}: ${rule.description}`,
-          );
-        }
-        break;
+    case 'anti_engagement__no_conversational_padding':
+      if (hasConversationalPadding(response)) {
+        violations.push(
+          `${rule.name}: ${rule.description}`
+        );
+      }
+      break;
 
-      case 'anti_engagement__no_thanks_for_contact':
-        if (hasThanksForContact(response)) {
-          violations.push(
-            `${rule.name}: ${rule.description}`,
-          );
-        }
-        break;
+    case 'anti_engagement__no_thanks_for_contact':
+      if (hasThanksForContact(response)) {
+        violations.push(
+          `${rule.name}: ${rule.description}`
+        );
+      }
+      break;
 
-      case 'anti_engagement__no_ai_apologies':
-        if (hasAiApologies(response)) {
-          violations.push(
-            `${rule.name}: ${rule.description}`,
-          );
-        }
-        break;
+    case 'anti_engagement__no_ai_apologies':
+      if (hasAiApologies(response)) {
+        violations.push(
+          `${rule.name}: ${rule.description}`
+        );
+      }
+      break;
 
-      case 'anti_engagement__no_open_ended_offers':
-        if (hasOpenEndedOffers(response)) {
-          violations.push(
-            `${rule.name}: ${rule.description}`,
-          );
-        }
-        break;
+    case 'anti_engagement__no_open_ended_offers':
+      if (hasOpenEndedOffers(response)) {
+        violations.push(
+          `${rule.name}: ${rule.description}`
+        );
+      }
+      break;
 
-      default:
-        break;
+    default:
+      break;
     }
   }
 
@@ -435,7 +435,7 @@ export class AntiEngagement {
   integrateWithFormattingPolicy(policy) {
     if (!policy || typeof policy.addRule !== 'function') {
       throw new Error(
-        'integrateWithFormattingPolicy requires a FormattingPolicy instance with addRule()',
+        'integrateWithFormattingPolicy requires a FormattingPolicy instance with addRule()'
       );
     }
 
@@ -447,7 +447,7 @@ export class AntiEngagement {
         forbiddenContexts: [],
         maxLength: null,
         allowedMarkers: [],
-        examples: rule.examples.map((e) => ({ good: e.good, bad: e.bad })),
+        examples: rule.examples.map((e) => ({ good: e.good, bad: e.bad }))
       });
     }
 

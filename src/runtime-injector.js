@@ -76,7 +76,7 @@ export const DEFAULT_REMINDERS = [
     condition: { type: 'turnCount', min: 30 },
     priority: 10,
     maxInjectionCount: 3,
-    cooldownTurns: 10,
+    cooldownTurns: 10
   },
   {
     name: 'very_long_conversation_reminder',
@@ -86,7 +86,7 @@ export const DEFAULT_REMINDERS = [
     condition: { type: 'turnCount', min: 50 },
     priority: 5,
     maxInjectionCount: 2,
-    cooldownTurns: 20,
+    cooldownTurns: 20
   },
   {
     name: 'budget_pressure_reminder',
@@ -96,7 +96,7 @@ export const DEFAULT_REMINDERS = [
     condition: { type: 'budgetPressure', minPercent: 80 },
     priority: 20,
     maxInjectionCount: 5,
-    cooldownTurns: 5,
+    cooldownTurns: 5
   },
   {
     name: 'repeated_failure_reminder',
@@ -106,8 +106,8 @@ export const DEFAULT_REMINDERS = [
     condition: { type: 'toolFailure', count: 3 },
     priority: 15,
     maxInjectionCount: 3,
-    cooldownTurns: 8,
-  },
+    cooldownTurns: 8
+  }
 ];
 
 // =========================================================================
@@ -123,50 +123,50 @@ export const DEFAULT_REMINDERS = [
  */
 function evaluateCondition(condition, context) {
   switch (condition.type) {
-    case 'turnCount': {
-      return context.turnCount >= (condition.min ?? Infinity);
+  case 'turnCount': {
+    return context.turnCount >= (condition.min ?? Infinity);
+  }
+
+  case 'tokenUsage': {
+    if (context.tokenBudget <= 0) return false;
+    const usedPercent = (context.tokenUsage / context.tokenBudget) * 100;
+    return usedPercent >= (condition.minPercent ?? 100);
+  }
+
+  case 'toolFailure': {
+    const toolName = condition.toolName;
+    const threshold = condition.count ?? 1;
+    const toolFailures = context.toolFailures ?? {};
+
+    if (toolName) {
+      // Check failures for a specific tool
+      return (toolFailures[toolName] ?? 0) >= threshold;
     }
 
-    case 'tokenUsage': {
-      if (context.tokenBudget <= 0) return false;
-      const usedPercent = (context.tokenUsage / context.tokenBudget) * 100;
-      return usedPercent >= (condition.minPercent ?? 100);
-    }
+    // Check failures across all tools
+    const totalFailures = Object.values(toolFailures).reduce(
+      (sum, count) => sum + count,
+      0
+    );
+    return totalFailures >= threshold;
+  }
 
-    case 'toolFailure': {
-      const toolName = condition.toolName;
-      const threshold = condition.count ?? 1;
-      const toolFailures = context.toolFailures ?? {};
+  case 'topicDetected': {
+    if (!context.userMessage || !condition.keywords?.length) return false;
+    const lowerMessage = context.userMessage.toLowerCase();
+    return condition.keywords.some((kw) =>
+      lowerMessage.includes(kw.toLowerCase())
+    );
+  }
 
-      if (toolName) {
-        // Check failures for a specific tool
-        return (toolFailures[toolName] ?? 0) >= threshold;
-      }
+  case 'budgetPressure': {
+    if (context.tokenBudget <= 0) return false;
+    const usedPercent = (context.tokenUsage / context.tokenBudget) * 100;
+    return usedPercent >= (condition.minPercent ?? 100);
+  }
 
-      // Check failures across all tools
-      const totalFailures = Object.values(toolFailures).reduce(
-        (sum, count) => sum + count,
-        0,
-      );
-      return totalFailures >= threshold;
-    }
-
-    case 'topicDetected': {
-      if (!context.userMessage || !condition.keywords?.length) return false;
-      const lowerMessage = context.userMessage.toLowerCase();
-      return condition.keywords.some((kw) =>
-        lowerMessage.includes(kw.toLowerCase()),
-      );
-    }
-
-    case 'budgetPressure': {
-      if (context.tokenBudget <= 0) return false;
-      const usedPercent = (context.tokenUsage / context.tokenBudget) * 100;
-      return usedPercent >= (condition.minPercent ?? 100);
-    }
-
-    default:
-      return false;
+  default:
+    return false;
   }
 }
 
@@ -310,7 +310,7 @@ export class RuntimeInjector {
 
     return {
       prompt: systemPrompt + appended,
-      injected: active,
+      injected: active
     };
   }
 
@@ -348,7 +348,7 @@ export class RuntimeInjector {
   loadSessionState(sessionId, state) {
     this.sessionState.set(sessionId, {
       injectionCounts: { ...(state.injectionCounts ?? {}) },
-      lastInjectionTurns: { ...(state.lastInjectionTurns ?? {}) },
+      lastInjectionTurns: { ...(state.lastInjectionTurns ?? {}) }
     });
   }
 
@@ -364,7 +364,7 @@ export class RuntimeInjector {
 
     return {
       injectionCounts: { ...state.injectionCounts },
-      lastInjectionTurns: { ...state.lastInjectionTurns },
+      lastInjectionTurns: { ...state.lastInjectionTurns }
     };
   }
 
@@ -389,7 +389,7 @@ export class RuntimeInjector {
 
     if (!/^[a-z][a-z0-9_]*$/.test(reminder.name)) {
       throw new Error(
-        `Reminder name must be snake_case: "${reminder.name}"`,
+        `Reminder name must be snake_case: "${reminder.name}"`
       );
     }
 
@@ -406,12 +406,12 @@ export class RuntimeInjector {
       'tokenUsage',
       'toolFailure',
       'topicDetected',
-      'budgetPressure',
+      'budgetPressure'
     ];
     if (!validTypes.includes(reminder.condition.type)) {
       throw new Error(
         `Invalid condition type "${reminder.condition.type}". ` +
-        `Must be one of: ${validTypes.join(', ')}`,
+        `Must be one of: ${validTypes.join(', ')}`
       );
     }
 
@@ -425,7 +425,7 @@ export class RuntimeInjector {
       reminder.maxInjectionCount < 0
     ) {
       throw new Error(
-        'Reminder maxInjectionCount must be a non-negative integer',
+        'Reminder maxInjectionCount must be a non-negative integer'
       );
     }
 
@@ -440,51 +440,51 @@ export class RuntimeInjector {
     // Validate condition-specific fields
     const { condition } = reminder;
     switch (condition.type) {
-      case 'turnCount':
-        if (typeof condition.min !== 'number' || condition.min < 0) {
-          throw new Error(
-            'turnCount condition requires a non-negative "min" number',
-          );
-        }
-        break;
+    case 'turnCount':
+      if (typeof condition.min !== 'number' || condition.min < 0) {
+        throw new Error(
+          'turnCount condition requires a non-negative "min" number'
+        );
+      }
+      break;
 
-      case 'tokenUsage':
-      case 'budgetPressure':
-        if (
-          typeof condition.minPercent !== 'number' ||
+    case 'tokenUsage':
+    case 'budgetPressure':
+      if (
+        typeof condition.minPercent !== 'number' ||
           condition.minPercent < 0 ||
           condition.minPercent > 100
-        ) {
-          throw new Error(
-            `${condition.type} condition requires "minPercent" between 0 and 100`,
-          );
-        }
-        break;
+      ) {
+        throw new Error(
+          `${condition.type} condition requires "minPercent" between 0 and 100`
+        );
+      }
+      break;
 
-      case 'toolFailure':
-        if (condition.toolName !== undefined && typeof condition.toolName !== 'string') {
-          throw new Error(
-            'toolFailure condition "toolName" must be a string when provided',
-          );
-        }
-        if (typeof condition.count !== 'number' || condition.count < 1) {
-          throw new Error(
-            'toolFailure condition requires "count" >= 1',
-          );
-        }
-        break;
+    case 'toolFailure':
+      if (condition.toolName !== undefined && typeof condition.toolName !== 'string') {
+        throw new Error(
+          'toolFailure condition "toolName" must be a string when provided'
+        );
+      }
+      if (typeof condition.count !== 'number' || condition.count < 1) {
+        throw new Error(
+          'toolFailure condition requires "count" >= 1'
+        );
+      }
+      break;
 
-      case 'topicDetected':
-        if (
-          !Array.isArray(condition.keywords) ||
+    case 'topicDetected':
+      if (
+        !Array.isArray(condition.keywords) ||
           condition.keywords.length === 0 ||
           !condition.keywords.every((k) => typeof k === 'string' && k.length > 0)
-        ) {
-          throw new Error(
-            'topicDetected condition requires a non-empty array of non-empty keyword strings',
-          );
-        }
-        break;
+      ) {
+        throw new Error(
+          'topicDetected condition requires a non-empty array of non-empty keyword strings'
+        );
+      }
+      break;
     }
   }
 
@@ -498,7 +498,7 @@ export class RuntimeInjector {
     if (!this.sessionState.has(sessionId)) {
       this.sessionState.set(sessionId, {
         injectionCounts: {},
-        lastInjectionTurns: {},
+        lastInjectionTurns: {}
       });
     }
     return this.sessionState.get(sessionId);

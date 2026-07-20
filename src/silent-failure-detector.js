@@ -53,9 +53,9 @@ export class SilentFailureDetector {
           'empty_result',
           'zero_tool_calls',
           'phantom_fields',
-          'stale_result',
+          'stale_result'
         ],
-      ...config,
+      ...config
     };
 
     /** @type {Map<string, Array<{result: *, params: *, timestamp: number}>>} */
@@ -72,9 +72,9 @@ export class SilentFailureDetector {
         empty_result: 0,
         zero_tool_calls: 0,
         phantom_fields: 0,
-        stale_result: 0,
+        stale_result: 0
       },
-      totalChecks: 0,
+      totalChecks: 0
     };
 
     /** @type {Map<string, number>} */
@@ -139,7 +139,7 @@ export class SilentFailureDetector {
         failureType: 'empty_result',
         confidence: 0.95,
         detail: 'Tool returned null or undefined result',
-        suggestion: 'Check tool implementation for missing return value',
+        suggestion: 'Check tool implementation for missing return value'
       };
     }
 
@@ -150,7 +150,7 @@ export class SilentFailureDetector {
         failureType: 'empty_result',
         confidence: 0.9,
         detail: 'Tool returned empty string',
-        suggestion: 'Verify tool produced output before returning',
+        suggestion: 'Verify tool produced output before returning'
       };
     }
 
@@ -161,7 +161,7 @@ export class SilentFailureDetector {
         failureType: 'empty_result',
         confidence: 0.7,
         detail: 'Tool returned empty array — no items produced',
-        suggestion: 'Check if the tool found any matching data',
+        suggestion: 'Check if the tool found any matching data'
       };
     }
 
@@ -176,7 +176,7 @@ export class SilentFailureDetector {
           failureType: 'empty_result',
           confidence: 0.85,
           detail: 'Tool returned empty object with no properties',
-          suggestion: 'Check tool implementation for missing data population',
+          suggestion: 'Check tool implementation for missing data population'
         };
       }
 
@@ -198,7 +198,7 @@ export class SilentFailureDetector {
           confidence: 0.8,
           detail: `Tool returned object with ${keys.length} properties, all empty/null`,
           suggestion:
-            'Check if tool parameters are correct and data source is accessible',
+            'Check if tool parameters are correct and data source is accessible'
         };
       }
 
@@ -226,7 +226,7 @@ export class SilentFailureDetector {
             failureType: 'empty_result',
             confidence: 0.75,
             detail: `Tool returned success=${true} but data field is empty`,
-            suggestion: 'Verify the tool actually executed its operation',
+            suggestion: 'Verify the tool actually executed its operation'
           };
         }
       }
@@ -269,7 +269,7 @@ export class SilentFailureDetector {
           ?.join(' ') ?? response.text ?? '';
       const isRefusal =
         /(i cannot|i can't|i'm not able|i am not able|cannot complete|unable to)/i.test(
-          textContent,
+          textContent
         );
 
       return {
@@ -281,7 +281,7 @@ export class SilentFailureDetector {
           : `Model returned 0 tool calls despite ${sentTools} tools being sent`,
         suggestion: isRefusal
           ? 'Rephrase the request to avoid triggering refusal patterns'
-          : 'Inject a text prompt instructing the model to use the available tools',
+          : 'Inject a text prompt instructing the model to use the available tools'
       };
     }
 
@@ -329,7 +329,7 @@ export class SilentFailureDetector {
         confidence: Math.min(0.5 + phantomRatio * 0.4, 0.95),
         detail: `Result contains ${phantomFields.length}/${totalKeys} fields not in tool schema: ${phantomFields.join(', ')}`,
         suggestion:
-          'Verify the tool output format matches its registered schema',
+          'Verify the tool output format matches its registered schema'
       };
     }
 
@@ -361,7 +361,7 @@ export class SilentFailureDetector {
     for (const entry of history) {
       if (this.deepEqual(entry.result, result)) {
         const stalenessCount = history.filter((e) =>
-          this.deepEqual(e.result, result),
+          this.deepEqual(e.result, result)
         ).length;
 
         return {
@@ -370,7 +370,7 @@ export class SilentFailureDetector {
           confidence: Math.min(0.5 + stalenessCount * 0.15, 0.95),
           detail: `Result identical to previous result (seen ${stalenessCount + 1}x in last ${history.length} calls)`,
           suggestion:
-            'Tool may be in a no-op loop — consider varying parameters or checking state',
+            'Tool may be in a no-op loop — consider varying parameters or checking state'
         };
       }
     }
@@ -394,7 +394,7 @@ export class SilentFailureDetector {
     history.push({
       result: this.deepClone(result),
       params,
-      timestamp: Date.now(),
+      timestamp: Date.now()
     });
 
     // Trim history to window size
@@ -429,16 +429,16 @@ export class SilentFailureDetector {
       { check: () => this.detectEmptyResult(result), type: 'empty_result' },
       {
         check: () => this.detectZeroToolCalls(sentTools, response),
-        type: 'zero_tool_calls',
+        type: 'zero_tool_calls'
       },
       {
         check: () => this.detectPhantomFields(toolName, result),
-        type: 'phantom_fields',
+        type: 'phantom_fields'
       },
       {
         check: () => this.detectStaleResult(toolName, result, request?.params),
-        type: 'stale_result',
-      },
+        type: 'stale_result'
+      }
     ];
 
     let bestReport = null;
@@ -466,7 +466,7 @@ export class SilentFailureDetector {
         failureType: null,
         confidence: 0,
         detail: 'No silent failure detected',
-        suggestion: '',
+        suggestion: ''
       }
     );
   }
@@ -497,74 +497,74 @@ export class SilentFailureDetector {
     const action = this.config.action;
 
     switch (action) {
-      case 'warn':
-        console.warn(
-          `[harness-ranger] Silent failure detected: ${report.failureType} ` +
-            `(confidence: ${report.confidence}) for tool '${toolName}': ${report.detail}`,
-        );
-        return { handled: true, action: 'warn' };
+    case 'warn':
+      console.warn(
+        `[harness-ranger] Silent failure detected: ${report.failureType} ` +
+            `(confidence: ${report.confidence}) for tool '${toolName}': ${report.detail}`
+      );
+      return { handled: true, action: 'warn' };
 
-      case 'retry': {
-        const retryKey = `${toolName}:${JSON.stringify(request?.params ?? {})}`;
-        const currentRetries = this.retryCounts.get(retryKey) ?? 0;
+    case 'retry': {
+      const retryKey = `${toolName}:${JSON.stringify(request?.params ?? {})}`;
+      const currentRetries = this.retryCounts.get(retryKey) ?? 0;
 
-        if (currentRetries < this.config.maxRetries && this.executor) {
-          this.retryCounts.set(retryKey, currentRetries + 1);
-          // Evict oldest entries if retryCounts grows too large
-          if (this.retryCounts.size > this._retryCountMaxSize) {
-            const oldest = this.retryCounts.keys().next().value;
-            if (oldest) this.retryCounts.delete(oldest);
-          }
-          console.warn(
-            `[harness-ranger] Retrying tool '${toolName}' (attempt ${currentRetries + 1}/${this.config.maxRetries})`,
-          );
-          try {
-            const retryResult = await this.executor(toolName, request?.params);
-            return { handled: true, action: 'retry', result: retryResult };
-          } catch (err) {
-            console.error(
-              `[harness-ranger] Retry failed for '${toolName}': ${err.message}`,
-            );
-            return { handled: true, action: 'retry', error: err.message };
-          }
+      if (currentRetries < this.config.maxRetries && this.executor) {
+        this.retryCounts.set(retryKey, currentRetries + 1);
+        // Evict oldest entries if retryCounts grows too large
+        if (this.retryCounts.size > this._retryCountMaxSize) {
+          const oldest = this.retryCounts.keys().next().value;
+          if (oldest) this.retryCounts.delete(oldest);
         }
-
         console.warn(
-          `[harness-ranger] Max retries (${this.config.maxRetries}) reached for '${toolName}'`,
+          `[harness-ranger] Retrying tool '${toolName}' (attempt ${currentRetries + 1}/${this.config.maxRetries})`
         );
-        return {
-          handled: true,
-          action: 'retry',
-          error: 'max_retries_reached',
-        };
+        try {
+          const retryResult = await this.executor(toolName, request?.params);
+          return { handled: true, action: 'retry', result: retryResult };
+        } catch (err) {
+          console.error(
+            `[harness-ranger] Retry failed for '${toolName}': ${err.message}`
+          );
+          return { handled: true, action: 'retry', error: err.message };
+        }
       }
 
-      case 'loud-fail':
-        throw new Error(
-          `[harness-ranger] Silent failure detected for tool '${toolName}': ` +
-            `${report.failureType} — ${report.detail}`,
-        );
+      console.warn(
+        `[harness-ranger] Max retries (${this.config.maxRetries}) reached for '${toolName}'`
+      );
+      return {
+        handled: true,
+        action: 'retry',
+        error: 'max_retries_reached'
+      };
+    }
 
-      case 'inject-text':
-        if (report.failureType === 'zero_tool_calls') {
-          return {
-            handled: true,
-            action: 'inject-text',
-            injectText: this.config.injectTextTemplate,
-          };
-        }
-        // For non-zero_tool_calls, fall through to warn
-        console.warn(
-          `[harness-ranger] inject-text action only supported for zero_tool_calls; ` +
-            `falling back to warn for '${toolName}': ${report.detail}`,
-        );
-        return { handled: true, action: 'warn' };
+    case 'loud-fail':
+      throw new Error(
+        `[harness-ranger] Silent failure detected for tool '${toolName}': ` +
+            `${report.failureType} — ${report.detail}`
+      );
 
-      default:
-        console.warn(
-          `[harness-ranger] Unknown action '${action}' for silent failure on '${toolName}'`,
-        );
-        return { handled: false, action: 'unknown' };
+    case 'inject-text':
+      if (report.failureType === 'zero_tool_calls') {
+        return {
+          handled: true,
+          action: 'inject-text',
+          injectText: this.config.injectTextTemplate
+        };
+      }
+      // For non-zero_tool_calls, fall through to warn
+      console.warn(
+        '[harness-ranger] inject-text action only supported for zero_tool_calls; ' +
+            `falling back to warn for '${toolName}': ${report.detail}`
+      );
+      return { handled: true, action: 'warn' };
+
+    default:
+      console.warn(
+        `[harness-ranger] Unknown action '${action}' for silent failure on '${toolName}'`
+      );
+      return { handled: false, action: 'unknown' };
     }
   }
 
@@ -593,7 +593,7 @@ export class SilentFailureDetector {
       return {
         isStale: true,
         previousResult: last.result,
-        detail: `Last 2 results for '${toolName}' are identical — possible no-op loop`,
+        detail: `Last 2 results for '${toolName}' are identical — possible no-op loop`
       };
     }
 
@@ -648,7 +648,7 @@ export class SilentFailureDetector {
       totalFailures: this.metrics.totalFailures,
       failuresByTool: { ...this.metrics.failuresByTool },
       failuresByType: { ...this.metrics.failuresByType },
-      totalChecks: this.metrics.totalChecks,
+      totalChecks: this.metrics.totalChecks
     };
   }
 
@@ -663,9 +663,9 @@ export class SilentFailureDetector {
         empty_result: 0,
         zero_tool_calls: 0,
         phantom_fields: 0,
-        stale_result: 0,
+        stale_result: 0
       },
-      totalChecks: 0,
+      totalChecks: 0
     };
   }
 

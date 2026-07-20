@@ -43,14 +43,14 @@ export const DEFAULT_CONFIG = Object.freeze({
     'rm', 'mv', 'cp', 'chmod', 'chown', 'dd', 'mkfs',
     'shutdown', 'reboot', 'halt', 'poweroff', 'init',
     'fdisk', 'parted', 'mkswap', 'swapon', 'swapoff',
-    'mount', 'umount',
+    'mount', 'umount'
   ],
 
   /** Network commands that can be blocked (Tier 3) */
   blockedNetworkCommands: [
     'curl', 'wget', 'ssh', 'scp', 'nc', 'telnet',
     'ftp', 'sftp', 'rsync', 'ncat', 'socat',
-    'nmap', 'netcat',
+    'nmap', 'netcat'
   ],
 
   /**
@@ -75,7 +75,7 @@ export const DEFAULT_CONFIG = Object.freeze({
    * When true, Tier 1 sandbox detection bypasses all lower tiers.
    * Set false to enforce Tier 2/3 checks even inside a sandbox.
    */
-  sandboxBypass: true,
+  sandboxBypass: true
 });
 
 // =========================================================================
@@ -229,7 +229,7 @@ export function detectSandbox() {
   return {
     sandboxed: indicators.length > 0,
     type,
-    indicators,
+    indicators
   };
 }
 
@@ -255,7 +255,7 @@ const NEWLINE_SEPARATOR   = /\n/;                // newline command separator
  * e.g. `env rm -rf /` → the real command is `rm`
  */
 const WRAPPER_COMMANDS = new Set([
-  'env', 'nice', 'nohup', 'xargs', 'time', 'timeout',
+  'env', 'nice', 'nohup', 'xargs', 'time', 'timeout'
 ]);
 
 /**
@@ -264,7 +264,7 @@ const WRAPPER_COMMANDS = new Set([
  * token scanning, and an agent harness has no legitimate use for them.
  */
 const PRIVILEGE_COMMANDS = new Set([
-  'sudo', 'su', 'doas', 'pkexec', 'runuser',
+  'sudo', 'su', 'doas', 'pkexec', 'runuser'
 ]);
 
 /**
@@ -272,7 +272,7 @@ const PRIVILEGE_COMMANDS = new Set([
  * destructive with specific flags (e.g. `find -delete`).
  */
 const DANGEROUS_ARGS = Object.freeze({
-  find: ['-delete', '-exec', '-execdir', '-ok', '-okdir'],
+  find: ['-delete', '-exec', '-execdir', '-ok', '-okdir']
 });
 
 /**
@@ -282,7 +282,7 @@ const DANGEROUS_ARGS = Object.freeze({
 const INTERPRETER_COMMANDS = new Set([
   'bash', 'sh', 'zsh', 'dash', 'ksh', 'fish',
   'python', 'python3', 'perl', 'ruby', 'node',
-  'php', 'lua', 'tclsh', 'awk', 'sed',
+  'php', 'lua', 'tclsh', 'awk', 'sed'
 ]);
 
 /**
@@ -320,7 +320,7 @@ export function parseCommand(command) {
       hasSubshell: false,
       hasControlFlow: false,
       hasVarExpansion: false,
-      risk: 'low',
+      risk: 'low'
     };
   }
 
@@ -411,7 +411,7 @@ export function parseCommand(command) {
     risk,
     wrappedCommand,
     hasInterpreterPayload,
-    hasNewline,
+    hasNewline
   };
 }
 
@@ -452,7 +452,7 @@ export function checkCommand(command, options = {}) {
       tier: 2,
       reason: 'Empty command — nothing to execute',
       parsed,
-      networkBlocked: false,
+      networkBlocked: false
     };
   }
 
@@ -468,7 +468,7 @@ export function checkCommand(command, options = {}) {
       tier: 1,
       reason: `Sandbox detected (${sandbox.type}) — bypassing safety checks`,
       parsed,
-      networkBlocked: false,
+      networkBlocked: false
     };
   }
 
@@ -483,7 +483,7 @@ export function checkCommand(command, options = {}) {
       tier: 2,
       reason: 'Subshell execution detected ($(...) or backticks) — blocked',
       parsed,
-      networkBlocked: false,
+      networkBlocked: false
     };
   }
 
@@ -493,7 +493,7 @@ export function checkCommand(command, options = {}) {
       tier: 2,
       reason: 'Control flow operator or newline separator detected (&&, ||, ;, |, \\n) — blocked',
       parsed,
-      networkBlocked: false,
+      networkBlocked: false
     };
   }
 
@@ -503,7 +503,7 @@ export function checkCommand(command, options = {}) {
       tier: 2,
       reason: 'Variable expansion detected ($VAR) — blocked',
       parsed,
-      networkBlocked: false,
+      networkBlocked: false
     };
   }
 
@@ -514,7 +514,7 @@ export function checkCommand(command, options = {}) {
       tier: 2,
       reason: `Interpreter -c payload detected for '${parsed.command}' — blocked (opaque shell string)`,
       parsed,
-      networkBlocked: false,
+      networkBlocked: false
     };
   }
 
@@ -526,7 +526,7 @@ export function checkCommand(command, options = {}) {
       tier: 2,
       reason: `Privilege escalation command '${parsed.command}' — blocked`,
       parsed,
-      networkBlocked: false,
+      networkBlocked: false
     };
   }
 
@@ -544,7 +544,7 @@ export function checkCommand(command, options = {}) {
         tier: 2,
         reason: `Dangerous argument '${hit}' for command '${effectiveCommand}' — blocked`,
         parsed,
-        networkBlocked: false,
+        networkBlocked: false
       };
     }
   }
@@ -557,7 +557,7 @@ export function checkCommand(command, options = {}) {
         tier: 2,
         reason: `Command '${effectiveCommand}' is not in the allowlist`,
         parsed,
-        networkBlocked: false,
+        networkBlocked: false
       };
     }
   }
@@ -569,7 +569,7 @@ export function checkCommand(command, options = {}) {
       tier: 2,
       reason: `Command '${effectiveCommand}' is blocked`,
       parsed,
-      networkBlocked: false,
+      networkBlocked: false
     };
   }
 
@@ -587,7 +587,7 @@ export function checkCommand(command, options = {}) {
       tier: 3,
       reason: `Network command '${parsed.command}' is blocked by network kill switch`,
       parsed,
-      networkBlocked: true,
+      networkBlocked: true
     };
   }
 
@@ -600,7 +600,7 @@ export function checkCommand(command, options = {}) {
     tier: 2,
     reason: 'Command passed all safety checks',
     parsed,
-    networkBlocked: false,
+    networkBlocked: false
   };
 }
 
@@ -625,7 +625,7 @@ export class CommandSafety {
   constructor(config = {}) {
     this.config = {
       ...DEFAULT_CONFIG,
-      ...config,
+      ...config
     };
 
     this._checkCount = 0;
@@ -686,7 +686,7 @@ export class CommandSafety {
   updateConfig(updates) {
     this.config = {
       ...this.config,
-      ...updates,
+      ...updates
     };
   }
 
@@ -779,8 +779,8 @@ export class CommandSafety {
               constraints: {
                 tier: safetyResult.tier,
                 parsed: safetyResult.parsed,
-                networkBlocked: safetyResult.networkBlocked,
-              },
+                networkBlocked: safetyResult.networkBlocked
+              }
             };
           }
         }

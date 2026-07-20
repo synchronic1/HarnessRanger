@@ -79,32 +79,32 @@ const CATEGORY_RULES = [
     category: 'tools',
     test: (s) =>
       s.tags.some((t) => /^(tool|command|function)/i.test(t)) ||
-      /\b(tool|command|function)\b/i.test(s.name),
+      /\b(tool|command|function)\b/i.test(s.name)
   },
   {
     category: 'behavior',
     test: (s) =>
       s.tags.some((t) => /^(behavior|engagement|rules|conduct)/i.test(t)) ||
-      /\b(behavior|conduct|anti|engagement|rule)\b/i.test(s.name),
+      /\b(behavior|conduct|anti|engagement|rule)\b/i.test(s.name)
   },
   {
     category: 'identity',
     test: (s) =>
       s.tags.some((t) => /^(identity|persona|role|character)/i.test(t)) ||
-      /\b(identity|persona|role|character|name)\b/i.test(s.name),
+      /\b(identity|persona|role|character|name)\b/i.test(s.name)
   },
   {
     category: 'formatting',
     test: (s) =>
       s.tags.some((t) => /^(formatting|style|markdown|syntax)/i.test(t)) ||
-      /\b(format|style|markdown|syntax|bullet)\b/i.test(s.name),
+      /\b(format|style|markdown|syntax|bullet)\b/i.test(s.name)
   },
   {
     category: 'safety',
     test: (s) =>
       s.tags.some((t) => /^(safety|security|injection|harm|jailbreak)/i.test(t)) ||
-      /\b(safety|security|injection|defense|harm|jailbreak|guard)\b/i.test(s.name),
-  },
+      /\b(safety|security|injection|defense|harm|jailbreak|guard)\b/i.test(s.name)
+  }
 ];
 
 /**
@@ -150,16 +150,16 @@ export function analyze(sections) {
         safetyRatio: 0,
         otherRatio: 0,
         avgTokensPerSection: 0,
-        sectionCount: 0,
+        sectionCount: 0
       },
-      recommendations: [],
+      recommendations: []
     };
   }
 
   // --- Per-section analysis ---
   const totalTokens = sections.reduce(
     (sum, s) => sum + estimateTokens(s.content || ''),
-    0,
+    0
   );
 
   /** @type {SectionAnalysis[]} */
@@ -170,7 +170,7 @@ export function analyze(sections) {
       name: section.name,
       tokens,
       percentage: totalTokens > 0 ? (tokens / totalTokens) * 100 : 0,
-      category,
+      category
     };
   });
 
@@ -191,7 +191,7 @@ export function analyze(sections) {
       category,
       tokens: data.tokens,
       percentage: totalTokens > 0 ? (data.tokens / totalTokens) * 100 : 0,
-      sectionCount: data.count,
+      sectionCount: data.count
     });
   }
   // Sort by tokens descending
@@ -218,7 +218,7 @@ export function analyze(sections) {
       totalTokens > 0 ? getCategoryTokens('other') / totalTokens : 0,
     avgTokensPerSection:
       sections.length > 0 ? totalTokens / sections.length : 0,
-    sectionCount: sections.length,
+    sectionCount: sections.length
   };
 
   // --- Recommendations ---
@@ -227,7 +227,7 @@ export function analyze(sections) {
     sections: sectionAnalyses,
     categoryBreakdown,
     ratios,
-    recommendations: [],
+    recommendations: []
   });
 
   return {
@@ -235,7 +235,7 @@ export function analyze(sections) {
     sections: sectionAnalyses,
     categoryBreakdown,
     ratios,
-    recommendations,
+    recommendations
   };
 }
 
@@ -260,77 +260,77 @@ const RECOMMENDATION_RULES = [
     severity: 'warning',
     message:
       'Tools category exceeds 50% of the prompt budget. Consider condensing tool descriptions or moving detailed schemas to a separate reference document.',
-    category: 'tools',
+    category: 'tools'
   },
   {
     check: (a) => a.ratios.toolsRatio > 0.7,
     severity: 'critical',
     message:
       'Tools category exceeds 70% of the prompt budget. Tool instructions are dominating the system prompt, leaving little room for behavior guidance and safety guardrails.',
-    category: 'tools',
+    category: 'tools'
   },
   {
     check: (a) => a.ratios.behaviorRatio < 0.1 && a.ratios.sectionCount >= 3,
     severity: 'warning',
     message:
       'Behavior category is under 10% of the prompt budget. Consider adding explicit behavior guidance to shape model responses.',
-    category: 'behavior',
+    category: 'behavior'
   },
   {
     check: (a) => a.ratios.safetyRatio < 0.05 && a.ratios.sectionCount >= 3,
     severity: 'warning',
     message:
       'Safety category is under 5% of the prompt budget. Consider adding prompt injection defense or harm prevention sections.',
-    category: 'safety',
+    category: 'safety'
   },
   {
     check: (a) => a.ratios.identityRatio > 0.3,
     severity: 'info',
     message:
       'Identity/persona category is over 30% of the prompt budget. Verify that role definitions are not duplicating behavior rules.',
-    category: 'identity',
+    category: 'identity'
   },
   {
     check: (a) => a.ratios.formattingRatio > 0.3,
     severity: 'info',
     message:
       'Formatting category is over 30% of the prompt budget. Consider consolidating style rules into a single concise section.',
-    category: 'formatting',
+    category: 'formatting'
   },
   {
     check: (a) => a.ratios.avgTokensPerSection > 200,
     severity: 'info',
     message:
       'Average section size exceeds 200 tokens. Large sections may indicate monolithic content that could be split into focused subsections.',
-    category: 'other',
+    category: 'other'
   },
   {
     check: (a) => a.ratios.avgTokensPerSection < 20 && a.ratios.sectionCount > 10,
     severity: 'info',
     message:
       'Many small sections detected. Consider merging related sections to reduce overhead and improve coherence.',
-    category: 'other',
+    category: 'other'
   },
   {
     check: (a) => a.ratios.otherRatio > 0.3,
     severity: 'info',
     message:
       'Over 30% of sections are classified as "other". Review these sections for missing category tags to improve classification accuracy.',
-    category: 'other',
+    category: 'other'
   },
   {
     check: (a) => a.totalTokens > 4000,
     severity: 'warning',
     message:
       'Total prompt budget exceeds 4000 tokens. Long system prompts may reduce available context for user messages and tool responses.',
-    category: 'other',
+    category: 'other'
   },
   {
     check: (a) => a.totalTokens > 8000,
     severity: 'critical',
     message:
       'Total prompt budget exceeds 8000 tokens. Extremely long system prompts risk pushing conversation history out of context window.',
-    category: 'other',
+    category: 'other'
   },
   {
     check: (a) => {
@@ -347,8 +347,8 @@ const RECOMMENDATION_RULES = [
     severity: 'warning',
     message:
       'The largest section is more than 3x the size of the second-largest section and exceeds 30% of total budget. Consider splitting or trimming the dominant section.',
-    category: 'other',
-  },
+    category: 'other'
+  }
 ];
 
 /**
@@ -370,7 +370,7 @@ export function generateRecommendations(analysis) {
       results.push({
         severity: rule.severity,
         message: rule.message,
-        category: rule.category,
+        category: rule.category
       });
     }
   }
@@ -378,7 +378,7 @@ export function generateRecommendations(analysis) {
   // Sort by severity: critical first, then warning, then info
   const severityOrder = { critical: 0, warning: 1, info: 2 };
   results.sort(
-    (a, b) => (severityOrder[a.severity] ?? 9) - (severityOrder[b.severity] ?? 9),
+    (a, b) => (severityOrder[a.severity] ?? 9) - (severityOrder[b.severity] ?? 9)
   );
 
   return results;
@@ -405,10 +405,10 @@ export function formatReport(analysis) {
   lines.push('# Prompt Budget Report');
   lines.push('');
   lines.push(
-    `**Total Budget:** ${analysis.totalTokens.toLocaleString()} tokens across ${analysis.ratios.sectionCount} sections`,
+    `**Total Budget:** ${analysis.totalTokens.toLocaleString()} tokens across ${analysis.ratios.sectionCount} sections`
   );
   lines.push(
-    `**Average Section:** ${analysis.ratios.avgTokensPerSection.toFixed(1)} tokens`,
+    `**Average Section:** ${analysis.ratios.avgTokensPerSection.toFixed(1)} tokens`
   );
   lines.push('');
 
@@ -420,7 +420,7 @@ export function formatReport(analysis) {
 
   for (const cat of analysis.categoryBreakdown) {
     lines.push(
-      `| ${cat.category} | ${cat.tokens.toLocaleString()} | ${cat.percentage.toFixed(1)}% | ${cat.sectionCount} |`,
+      `| ${cat.category} | ${cat.tokens.toLocaleString()} | ${cat.percentage.toFixed(1)}% | ${cat.sectionCount} |`
     );
   }
   lines.push('');
@@ -432,13 +432,13 @@ export function formatReport(analysis) {
   lines.push('|---|---------|----------|------:|--:|');
 
   const sortedSections = [...analysis.sections].sort(
-    (a, b) => b.tokens - a.tokens,
+    (a, b) => b.tokens - a.tokens
   );
 
   for (let i = 0; i < sortedSections.length; i++) {
     const s = sortedSections[i];
     lines.push(
-      `| ${i + 1} | ${s.name} | ${s.category} | ${s.tokens.toLocaleString()} | ${s.percentage.toFixed(1)}% |`,
+      `| ${i + 1} | ${s.name} | ${s.category} | ${s.tokens.toLocaleString()} | ${s.percentage.toFixed(1)}% |`
     );
   }
   lines.push('');
@@ -449,13 +449,13 @@ export function formatReport(analysis) {
   lines.push('```');
   lines.push(`  tools:     ${(analysis.ratios.toolsRatio * 100).toFixed(1)}%`);
   lines.push(
-    `  behavior:  ${(analysis.ratios.behaviorRatio * 100).toFixed(1)}%`,
+    `  behavior:  ${(analysis.ratios.behaviorRatio * 100).toFixed(1)}%`
   );
   lines.push(
-    `  identity:  ${(analysis.ratios.identityRatio * 100).toFixed(1)}%`,
+    `  identity:  ${(analysis.ratios.identityRatio * 100).toFixed(1)}%`
   );
   lines.push(
-    `  formatting: ${(analysis.ratios.formattingRatio * 100).toFixed(1)}%`,
+    `  formatting: ${(analysis.ratios.formattingRatio * 100).toFixed(1)}%`
   );
   lines.push(`  safety:    ${(analysis.ratios.safetyRatio * 100).toFixed(1)}%`);
   lines.push(`  other:     ${(analysis.ratios.otherRatio * 100).toFixed(1)}%`);
@@ -464,10 +464,10 @@ export function formatReport(analysis) {
 
   // --- Recommendations ---
   const critical = analysis.recommendations.filter(
-    (r) => r.severity === 'critical',
+    (r) => r.severity === 'critical'
   );
   const warnings = analysis.recommendations.filter(
-    (r) => r.severity === 'warning',
+    (r) => r.severity === 'warning'
   );
   const infos = analysis.recommendations.filter((r) => r.severity === 'info');
 

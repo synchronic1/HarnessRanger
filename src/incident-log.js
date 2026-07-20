@@ -96,7 +96,7 @@ function matchesSearch(incident, query) {
     incident.correction,
     incident.category,
     incident.source,
-    ...incident.tags,
+    ...incident.tags
   ];
   return fields.some((f) => normalize(f).includes(q));
 }
@@ -145,7 +145,7 @@ function buildPromptContent(incident) {
     '',
     '### Tags',
     '',
-    incident.tags.map((t) => `- ${t}`).join('\n'),
+    incident.tags.map((t) => `- ${t}`).join('\n')
   ];
   return lines.join('\n');
 }
@@ -201,7 +201,7 @@ export class IncidentLog {
       date: data.date || new Date().toISOString(),
       tags: Array.isArray(data.tags) ? [...data.tags] : [],
       resolved: data.resolved === true,
-      promptSectionName: null,
+      promptSectionName: null
     };
 
     this._incidents.set(incident.id, incident);
@@ -235,7 +235,7 @@ export class IncidentLog {
       ...existing,
       ...updates,
       id: existing.id, // id is immutable
-      tags: updates.tags ? [...updates.tags] : existing.tags,
+      tags: updates.tags ? [...updates.tags] : existing.tags
     };
 
     this._incidents.set(id, updated);
@@ -266,7 +266,7 @@ export class IncidentLog {
 
     if (Array.isArray(f.tags) && f.tags.length > 0) {
       results = results.filter((i) =>
-        f.tags.every((t) => i.tags.includes(t)),
+        f.tags.every((t) => i.tags.includes(t))
       );
     }
 
@@ -311,7 +311,7 @@ export class IncidentLog {
       '',
       'The following failure patterns have been observed and corrected. ' +
       'Apply these corrections proactively to prevent recurrence.',
-      '',
+      ''
     ];
 
     for (const incident of incidents) {
@@ -361,8 +361,8 @@ export class IncidentLog {
       'incident',
       incident.severity,
       ...incident.tags.filter(
-        (t) => t !== 'incident' && t !== incident.severity,
-      ),
+        (t) => t !== 'incident' && t !== incident.severity
+      )
     ];
 
     // Determine order: critical/high at front, medium/low at back
@@ -377,7 +377,7 @@ export class IncidentLog {
       order,
       owner: 'incident-log',
       tags,
-      description: `Incident-driven correction: ${incident.title}`,
+      description: `Incident-driven correction: ${incident.title}`
     });
 
     // Update the incident with the prompt section name
@@ -438,7 +438,7 @@ export class IncidentLog {
       byCategory,
       bySource,
       resolvedCount,
-      openCount,
+      openCount
     };
   }
 }
