@@ -104,6 +104,21 @@ describe('EvolutionStore and promotion gates', () => {
     }), /hostile_instruction/);
   });
 
+  it('serializes concurrent pointer updates for the same path without lost updates', async () => {
+    // Fire N concurrent updatePointers for the SAME host/artifact. Each sets a
+    // distinct field. If writes raced (shared read base or colliding temp
+    // files) the final state would drop fields or throw ENOENT on rename.
+    const host = 'openclaw';
+    const artifactId = 'prompt_section:concurrent';
+    const N = 25;
+    const updates = Array.from({ length: N }, (_, index) => ({ [`field${index}`]: index }));
+    await Promise.all(updates.map((update) => store.updatePointers(host, artifactId, update)));
+    const pointers = await store.getPointers(host, artifactId);
+    for (let index = 0; index < N; index += 1) {
+      assert.strictEqual(pointers[`field${index}`], index, `field${index} must survive concurrent writes`);
+    }
+  });
+
   it('aborts a live canary without changing stable', async () => {
     const stable = await store.putCandidate({
       host: 'hermes', artifactId: 'skill:review', sourceHash: 'a', content: 'stable'

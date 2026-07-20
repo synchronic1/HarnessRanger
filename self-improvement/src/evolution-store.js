@@ -1,7 +1,14 @@
-import { createHash } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
 import { validateCandidateContent } from './candidate-validator.js';
+
+// Serializes read-modify-write pointer updates per pointer path within this
+// process. Two concurrent updatePointers() calls for the same path would
+// otherwise interleave (both read the same base, second write clobbers the
+// first) — a lost update. Chaining each write onto the previous promise for
+// that path forces them to run one at a time.
+const pointerWriteChains = new Map();
 
 function safeSegment(value) {
   const normalized = String(value).replace(/[^a-zA-Z0-9._-]/g, '_');
@@ -133,10 +140,29 @@ export class EvolutionStore {
 
   async updatePointers(host, artifactId, update) {
     const pointerPath = this._pointerPath(host, artifactId);
+    const previous = pointerWriteChains.get(pointerPath) ?? Promise.resolve();
+    // Swallow the prior result/error so one failed update never breaks the
+    // chain for subsequent writers; each writer awaits its own `run` below.
+    const run = previous
+      .catch(() => {})
+      .then(() => this._writePointers(pointerPath, host, artifactId, update));
+    pointerWriteChains.set(pointerPath, run);
+    try {
+      return await run;
+    } finally {
+      if (pointerWriteChains.get(pointerPath) === run) {
+        pointerWriteChains.delete(pointerPath);
+      }
+    }
+  }
+
+  async _writePointers(pointerPath, host, artifactId, update) {
     await fs.mkdir(path.dirname(pointerPath), { recursive: true });
     const current = await this.getPointers(host, artifactId);
     const next = { ...current, ...update, updatedAt: new Date().toISOString() };
-    const tempPath = `${pointerPath}.${process.pid}.tmp`;
+    // pid alone is not unique for two concurrent updates in one process — add a
+    // per-write UUID so their temp files never collide before the atomic rename.
+    const tempPath = `${pointerPath}.${process.pid}.${randomUUID()}.tmp`;
     await fs.writeFile(tempPath, JSON.stringify(next, null, 2), 'utf-8');
     await fs.rename(tempPath, pointerPath);
     return next;

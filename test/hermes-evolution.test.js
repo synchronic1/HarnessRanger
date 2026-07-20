@@ -6,10 +6,12 @@
  * (6 emitted, 5 required for conformance), event normalization pairs, and the
  * Python-plugin manifest (plugin.yaml + __init__.py) assertions.
  *
- * NOTE (adapter gap, documented not fixed): on_session_start and pre_llm_call
- * have no EVENT_ALIASES entry, so normalizeHostEvent returns them unchanged.
- * The cases below assert that passthrough exactly. Whether they should gain
- * canonical aliases is a maintainer decision, not a test bug.
+ * NOTE (canonicalization): on_session_start -> 'session_start' (symmetric with
+ * on_session_end -> 'session_end'). Hermes fires pre/post_llm_call around EVERY
+ * model call (N per run), so they are per-model-call boundaries, NOT run
+ * boundaries: pre_llm_call -> 'llm_input' and post_llm_call -> 'llm_output'
+ * (the same vocabulary OpenClaw emits natively). Nothing maps to 'run_end' for
+ * hermes — its terminal event stays on_session_end -> 'session_end'.
  *
  * Synthetic outcomes exercise orchestration; they do not measure real Hermes
  * task-performance improvement or replace calibrated host-runner evidence.
@@ -18,7 +20,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import fs from 'fs/promises';
-import { runEvolutionSuite } from './helpers/evolution-scaffold.js';
+import { runEvolutionSuite, distArtifactExists } from './helpers/evolution-scaffold.js';
 
 const EMITTED = ['on_session_start', 'pre_tool_call', 'post_tool_call', 'pre_llm_call', 'post_llm_call', 'on_session_end'];
 
@@ -36,8 +38,7 @@ runEvolutionSuite({
     {
       event: 'on_session_start',
       payload: { session_id: 's1' },
-      type: 'on_session_start',
-      passthrough: true
+      type: 'session_start'
     },
     {
       event: 'pre_tool_call',
@@ -54,13 +55,14 @@ runEvolutionSuite({
     {
       event: 'pre_llm_call',
       payload: { session_id: 's1', model: 'gpt-4' },
-      type: 'pre_llm_call',
-      passthrough: true
+      type: 'llm_input',
+      check: (e) => assert.strictEqual(e.payload.data.model, 'gpt-4')
     },
     {
       event: 'post_llm_call',
       payload: { session_id: 's1', model: 'gpt-4' },
-      type: 'run_end'
+      type: 'llm_output',
+      check: (e) => assert.strictEqual(e.payload.data.model, 'gpt-4')
     },
     {
       event: 'on_session_end',
@@ -88,17 +90,27 @@ runEvolutionSuite({
         }
       });
 
-      it('should keep the generated plugin.yaml in sync after version substitution', async () => {
+      it('should keep the generated plugin.yaml in sync after version substitution', async (t) => {
+        const distUrl = new URL('../dist/integrations/hermes/harness-ranger/plugin.yaml', import.meta.url);
+        if (!await distArtifactExists(distUrl)) {
+          t.skip('dist/ not built — run `npm run build:release` (CI enforces this parity)');
+          return;
+        }
         const source = await fs.readFile(new URL('../integrations/templates/hermes/harness-ranger/plugin.yaml', import.meta.url), 'utf-8');
-        const generated = await fs.readFile(new URL('../dist/integrations/hermes/harness-ranger/plugin.yaml', import.meta.url), 'utf-8');
+        const generated = await fs.readFile(distUrl, 'utf-8');
         const version = versionOf(generated);
         assert.ok(version && version !== '__VERSION__', `expected a real version, got ${version}`);
         assert.strictEqual(source.replaceAll('__VERSION__', version), generated);
       });
 
-      it('should keep the generated __init__.py byte-identical (no version token)', async () => {
+      it('should keep the generated __init__.py byte-identical (no version token)', async (t) => {
+        const distUrl = new URL('../dist/integrations/hermes/harness-ranger/__init__.py', import.meta.url);
+        if (!await distArtifactExists(distUrl)) {
+          t.skip('dist/ not built — run `npm run build:release` (CI enforces this parity)');
+          return;
+        }
         const source = await fs.readFile(new URL('../integrations/templates/hermes/harness-ranger/__init__.py', import.meta.url), 'utf-8');
-        const generated = await fs.readFile(new URL('../dist/integrations/hermes/harness-ranger/__init__.py', import.meta.url), 'utf-8');
+        const generated = await fs.readFile(distUrl, 'utf-8');
         assert.strictEqual(generated, source);
       });
     });

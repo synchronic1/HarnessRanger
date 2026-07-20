@@ -53,6 +53,14 @@ for (const [host, hooks] of [['claude', claudeHooks], ['codex', codexHooks]]) {
   assert(serialized.includes('/bin/harness-evolve'), `${host} does not use its bundled runtime`);
 }
 
+// Claude's template wires 7 hooks (4 required + 3 optional). The optional three
+// (PostToolUseFailure/PermissionDenied/Stop) are not in `required` above but
+// must still be present in the bundle, or they break silently at runtime.
+const claudeAllEvents = ['SessionStart', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'PermissionDenied', 'Stop', 'SessionEnd'];
+for (const event of claudeAllEvents) {
+  assert(claudeHooks.hooks[event], `claude bundle is missing hook ${event}`);
+}
+
 const hermesManifest = await fs.readFile(path.join(dist, 'hermes', 'harness-ranger', 'plugin.yaml'), 'utf-8');
 const hermesModule = await fs.readFile(path.join(dist, 'hermes', 'harness-ranger', '__init__.py'), 'utf-8');
 assert(hermesManifest.includes(`version: ${packageJson.version}`), 'Hermes version mismatch');

@@ -71,9 +71,25 @@ import { validateCandidateContent } from '../../self-improvement/src/candidate-v
  * @property {string} tmpPrefix       mkdtemp prefix, e.g. 'hr-claude-'
  * @property {string[]} emittedEvents every event the host actually emits
  * @property {string[]} requiredEvents subset checked for conformance by hostCapabilities()
+ * @property {string[]} [optionalEvents] events wired by the host but NOT required for conformance
  * @property {NormalizeCase[]} normalizeCases  input/output pairs asserted exactly
  * @property {() => void} [hostTests] host-unique tests (manifest parity, native wiring)
  */
+
+/**
+ * True when `fileUrl` resolves to an existing file. Used to skip parity tests
+ * that read the gitignored dist/ bundle on a buildless `npm test`.
+ * @param {URL} fileUrl
+ * @returns {Promise<boolean>}
+ */
+export async function distArtifactExists(fileUrl) {
+  try {
+    await fs.access(fileUrl);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Register the full parameterized evolution suite for a single host.
@@ -143,6 +159,20 @@ export function runEvolutionSuite(descriptor) {
         const r = hostCapabilities(host, partial);
         assert.strictEqual(r.conformant, false);
         assert.ok(r.missing.includes(descriptor.requiredEvents[0]));
+      });
+
+      it('should report the host optional events without affecting conformance', () => {
+        const expectedOptional = descriptor.optionalEvents ?? [];
+        // Optional events are reported but excluded from required/missing, so a
+        // host is conformant on its required set even with zero optional events
+        // observed.
+        const r = hostCapabilities(host, descriptor.requiredEvents);
+        assert.deepStrictEqual([...r.optional].sort(), [...expectedOptional].sort());
+        assert.strictEqual(r.conformant, true);
+        for (const event of expectedOptional) {
+          assert.ok(!r.required.includes(event), `${event} must be optional, not required`);
+          assert.ok(r.optionalMissing.includes(event), `${event} should be reported as optional-missing`);
+        }
       });
     });
 
@@ -420,12 +450,22 @@ export function runEvolutionSuite(descriptor) {
     });
 
     describe('A/A Validation', () => {
-      it('should pass A/A with independent but equivalent data', () => {
+      it('should pass A/A on equal-rate samples with different interleavings', () => {
+        // Two independently generated samples with the SAME 50% success rate but
+        // DIFFERENT element-wise interleavings (evens succeed vs odds succeed) —
+        // deterministic, no Math.random. This exercises the paired bootstrap on
+        // equivalent-but-not-identical inputs, which an element-wise-identical
+        // fixture (delta hard-wired to exactly 0) can never do.
         const baseline = Array.from({ length: 200 }, (_, index) => makeTask(index % 2 === 0));
-        const candidate = Array.from({ length: 200 }, (_, index) => makeTask(index % 2 === 0));
+        const candidate = Array.from({ length: 200 }, (_, index) => makeTask(index % 2 === 1));
+        assert.notDeepStrictEqual(baseline, candidate);
+        const summary = summarizeBehaviorResults({ baseline, candidate, testsPassed: true, structureValid: true, semanticPurposePreserved: true, adapterConformant: true });
+        // Equal success rate -> zero point estimate, and the CI must bracket 0.
+        assert.strictEqual(summary.taskSuccessDelta, 0);
+        assert.ok(summary.confidenceLowerBound <= 0, `lower bound ${summary.confidenceLowerBound} should be <= 0`);
+        assert.ok(summary.confidenceUpperBound >= 0, `upper bound ${summary.confidenceUpperBound} should be >= 0`);
         const a = evaluateAA({ baseline, candidate, testsPassed: true, structureValid: true, semanticPurposePreserved: true, adapterConformant: true }, 0.02);
         assert.strictEqual(a.passed, true);
-        assert.notStrictEqual(baseline, candidate);
       });
 
       it('should reject a biased A/A fixture', () => {

@@ -7,13 +7,12 @@
  * manifest assertions.
  *
  * Claude Code is the host that actually emits PostToolUseFailure and
- * PermissionDenied, so those normalization cases are asserted here.
+ * PermissionDenied, so those normalization cases are asserted here. Those three
+ * events (plus Stop) are wired by the template but are OPTIONAL — not required
+ * for adapter conformance — so they are declared in `optionalEvents`.
  *
- * NOTE (adapter gap, documented not fixed): SessionStart has no EVENT_ALIASES
- * entry, so normalizeHostEvent returns the literal 'SessionStart' unchanged.
- * The case below asserts that current passthrough behavior exactly. Whether
- * SessionStart should gain a canonical alias (e.g. 'session_start') for
- * symmetry with Stop/SessionEnd is a maintainer decision, not a test bug.
+ * SessionStart canonicalizes to 'session_start' (symmetric with
+ * SessionEnd -> 'session_end'); the case below asserts that mapping exactly.
  *
  * Synthetic outcomes exercise orchestration; they do not measure real Claude
  * task-performance improvement or replace calibrated host-runner evidence.
@@ -22,7 +21,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import fs from 'fs/promises';
-import { runEvolutionSuite } from './helpers/evolution-scaffold.js';
+import { runEvolutionSuite, distArtifactExists } from './helpers/evolution-scaffold.js';
 
 const SEMVER = /^\d+\.\d+\.\d+$/;
 
@@ -31,12 +30,12 @@ runEvolutionSuite({
   tmpPrefix: 'hr-claude-',
   emittedEvents: ['SessionStart', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'PermissionDenied', 'Stop', 'SessionEnd'],
   requiredEvents: ['SessionStart', 'PreToolUse', 'PostToolUse', 'SessionEnd'],
+  optionalEvents: ['PostToolUseFailure', 'PermissionDenied', 'Stop'],
   normalizeCases: [
     {
       event: 'SessionStart',
       payload: { session_id: 's1', artifact_versions: {} },
-      type: 'SessionStart',
-      passthrough: true
+      type: 'session_start'
     },
     {
       event: 'PreToolUse',
@@ -129,15 +128,25 @@ runEvolutionSuite({
         }
       });
 
-      it('should keep generated hooks byte-identical with the source template', async () => {
+      it('should keep generated hooks byte-identical with the source template', async (t) => {
+        const distUrl = new URL('../dist/integrations/claude/plugins/harness-ranger/hooks/hooks.json', import.meta.url);
+        if (!await distArtifactExists(distUrl)) {
+          t.skip('dist/ not built — run `npm run build:release` (CI enforces this parity)');
+          return;
+        }
         const source = JSON.parse(await fs.readFile(new URL('../integrations/templates/claude/harness-ranger/hooks/hooks.json', import.meta.url)));
-        const generated = JSON.parse(await fs.readFile(new URL('../dist/integrations/claude/plugins/harness-ranger/hooks/hooks.json', import.meta.url)));
+        const generated = JSON.parse(await fs.readFile(distUrl));
         assert.deepStrictEqual(generated, source);
       });
 
-      it('should substitute the real version into the generated plugin.json', async () => {
+      it('should substitute the real version into the generated plugin.json', async (t) => {
+        const distUrl = new URL('../dist/integrations/claude/plugins/harness-ranger/.claude-plugin/plugin.json', import.meta.url);
+        if (!await distArtifactExists(distUrl)) {
+          t.skip('dist/ not built — run `npm run build:release` (CI enforces this parity)');
+          return;
+        }
         const source = JSON.parse(await fs.readFile(new URL('../integrations/templates/claude/harness-ranger/.claude-plugin/plugin.json', import.meta.url)));
-        const generated = JSON.parse(await fs.readFile(new URL('../dist/integrations/claude/plugins/harness-ranger/.claude-plugin/plugin.json', import.meta.url)));
+        const generated = JSON.parse(await fs.readFile(distUrl));
         assert.notStrictEqual(generated.version, '__VERSION__');
         assert.ok(SEMVER.test(generated.version), `expected semver, got ${generated.version}`);
         assert.deepStrictEqual(generated, { ...source, version: generated.version });
