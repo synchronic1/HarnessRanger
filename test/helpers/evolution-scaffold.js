@@ -337,6 +337,28 @@ export function runEvolutionSuite(descriptor) {
         assert.strictEqual(r.canaryStarted, true);
       });
 
+      it('should report passed:false when the manager gate fails a candidate', async () => {
+        // The manager must surface the offline gate verdict verbatim — not
+        // stamp passed:true regardless. Metrics fail every offline criterion.
+        const m = await store.putCandidate(makeCandidate({ content: 'manager-gate-fail-eval' }));
+        const r = await mgr.evaluateCandidate(m.version, { holdoutTasks: 10, taskSuccessDelta: 0.001, confidenceLowerBound: -0.5, severeSafetyRegressions: 3, tokenRegression: 0.9, costRegression: 0.9, p95LatencyRegression: 0.9, testsPassed: false, structureValid: false, semanticPurposePreserved: false, adapterConformant: false });
+        assert.strictEqual(r.passed, false);
+        assert.ok(r.failures.includes('insufficient_holdout'), JSON.stringify(r.failures));
+        assert.ok(r.failures.includes('insufficient_improvement'), JSON.stringify(r.failures));
+      });
+
+      it('should not start a canary when the candidate fails the offline gate', async () => {
+        // startCanary must short-circuit on a failed evaluation: no canary
+        // pointer, and the failed verdict propagated back to the caller.
+        const artifactId = 'prompt_section:startcanary_gate';
+        const m = await store.putCandidate(makeCandidate({ artifactId, content: 'manager-gate-fail-canary' }));
+        const r = await mgr.startCanary(m.version, { holdoutTasks: 10, taskSuccessDelta: 0.001, confidenceLowerBound: -0.5, severeSafetyRegressions: 0, tokenRegression: 0.02, costRegression: 0.03, p95LatencyRegression: 0.04, testsPassed: true, structureValid: true, semanticPurposePreserved: true, adapterConformant: true });
+        assert.strictEqual(r.passed, false);
+        assert.notStrictEqual(r.canaryStarted, true);
+        const pointers = await store.getPointers(host, artifactId);
+        assert.strictEqual(pointers.canary, null);
+      });
+
       it('should promote canary with valid metrics', async () => {
         const artifactId = 'prompt_section:promotion_test';
         const m = await store.putCandidate(makeCandidate({ artifactId }));
