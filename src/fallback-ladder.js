@@ -202,8 +202,8 @@ export class CircuitBreaker {
       // Success handling
       if (this.state === 'HALF_OPEN') {
         this.successCount++;
-        // After a successful probe, reset to CLOSED
-        if (this.successCount >= 1) {
+        // Require halfOpenMaxRequests consecutive successes before closing
+        if (this.successCount >= (this.options.halfOpenMaxRequests || 1)) {
           this.state = 'CLOSED';
           this.failureCount = 0;
           this.successCount = 0;
@@ -380,7 +380,15 @@ export class WriteThroughCache {
    */
   async read(key, readFn) {
     const wrapper = writeThroughCache(this.writeFn, this.cache);
-    return wrapper.read(key, readFn);
+    const result = await wrapper.read(key, readFn);
+    // Enforce maxSize eviction on read (same as execute())
+    if (this.cache.size > this.options.maxSize) {
+      const keysToDelete = [...this.cache.keys()].slice(0, this.cache.size - this.options.maxSize);
+      for (const k of keysToDelete) {
+        this.cache.delete(k);
+      }
+    }
+    return result;
   }
 
   /**

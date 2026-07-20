@@ -569,12 +569,28 @@ export class ProtocolAdapter {
       };
     }
 
-    // Response has a detectable format — tools were returned
+    // Response has a detectable format — but verify the normalizer
+    // actually extracts tool calls, not just that a detector scored >0.
     const detection = this.detectFormat(response);
     if (detection.format !== null) {
+      // Run the normalizer to verify actual tool call extraction
+      const normalized = this.normalizeResponse(response, sentTools);
+      const hasToolCalls = Array.isArray(normalized) && normalized.length > 0;
+
+      if (hasToolCalls) {
+        return {
+          silentFailure: false,
+          detail: `Format detected: ${detection.format} (confidence: ${detection.confidence.toFixed(2)}), ${normalized.length} tool call(s) extracted`,
+        };
+      }
+
+      // Format was detected but normalizer extracted zero calls —
+      // this is the exact failure mode we exist to catch (malformed
+      // TOOL_CALL: JSON, <tool> without <name>, tool_calls missing
+      // function.name, etc.)
       return {
-        silentFailure: false,
-        detail: `Format detected: ${detection.format} (confidence: ${detection.confidence.toFixed(2)})`,
+        silentFailure: true,
+        detail: `Format detected as '${detection.format}' (confidence: ${detection.confidence.toFixed(2)}) but normalizer extracted zero tool calls — malformed tool syntax`,
       };
     }
 

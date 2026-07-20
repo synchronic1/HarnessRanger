@@ -235,23 +235,10 @@ export const DEFAULT_RULES = [
 
   // -----------------------------------------------------------------------
   // anti_engagement
+  // NOTE: anti_engagement__no_follow_up_fishing is defined canonically in
+  // anti-engagement.js and injected via toPromptSection(). The validation
+  // case below still enforces it at response-check time.
   // -----------------------------------------------------------------------
-  {
-    name: 'anti_engagement__no_follow_up_fishing',
-    description:
-      'Never ask the user to keep talking. Never fish for follow-up. ' +
-      'Never ask "is there anything else I can help with?" as a default closing.',
-    allowedContexts: [],
-    forbiddenContexts: [],
-    maxLength: null,
-    allowedMarkers: [],
-    examples: [
-      {
-        good: 'The deployment is complete. All services are green.',
-        bad: 'The deployment is complete. Is there anything else I can help you with?',
-      },
-    ],
-  },
   {
     name: 'anti_engagement__no_self_promotion',
     description:
@@ -342,18 +329,6 @@ export const DEFAULT_RULES = [
 // =========================================================================
 // Helpers
 // =========================================================================
-
-/**
- * Estimate token count using bytes/4 heuristic.
- *
- * @param {string} text
- * @returns {number}
- */
-function estimateTokenCount(text) {
-  if (typeof text !== 'string' || text.length === 0) return 0;
-  const bytes = new TextEncoder().encode(text).length;
-  return Math.ceil(bytes / 4);
-}
 
 /**
  * Check if a response contains bullet-point-style list markers.

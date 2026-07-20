@@ -16,8 +16,6 @@
  *   - session-manager.js: records failure context alongside tool results
  */
 
-import crypto from 'crypto';
-
 /**
  * @typedef {Object} FailureReport
  * @property {boolean} isFailure - Whether a failure was detected
@@ -81,6 +79,7 @@ export class SilentFailureDetector {
 
     /** @type {Map<string, number>} */
     this.retryCounts = new Map();
+    this._retryCountMaxSize = 10000;
 
     /** @type {Function|null} */
     this.executor = null;
@@ -511,6 +510,11 @@ export class SilentFailureDetector {
 
         if (currentRetries < this.config.maxRetries && this.executor) {
           this.retryCounts.set(retryKey, currentRetries + 1);
+          // Evict oldest entries if retryCounts grows too large
+          if (this.retryCounts.size > this._retryCountMaxSize) {
+            const oldest = this.retryCounts.keys().next().value;
+            if (oldest) this.retryCounts.delete(oldest);
+          }
           console.warn(
             `[harness-ranger] Retrying tool '${toolName}' (attempt ${currentRetries + 1}/${this.config.maxRetries})`,
           );

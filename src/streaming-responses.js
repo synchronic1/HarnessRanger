@@ -43,7 +43,6 @@ export class StreamingResponseHandler {
 
     let commandMatches = [];
     let toolMatches = [];
-    let messageContent = '';
     let totalTokens = 0;
 
     try {
@@ -65,10 +64,10 @@ export class StreamingResponseHandler {
               timestamp: Date.now()
             };
           } else {
-            messageContent += JSON.stringify(chunk);
+            // Non-command/tool object chunks — skip content accumulation
           }
         } else {
-          messageContent += String(chunk);
+          // String chunks — no accumulation needed
         }
 
         // Yield delta with token estimation

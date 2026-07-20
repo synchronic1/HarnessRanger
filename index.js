@@ -62,8 +62,8 @@ import { IncidentLog } from './src/incident-log.js';
 import { PromptBudgetAnalyzer } from './src/prompt-budget.js';
 import { UnknownUnknownsFramework } from './src/unknown-unknowns.js';
 import { SemanticMatcher, LocalEmbeddingProvider, integrateWithToolRegistry } from './src/embedding-matcher.js';
-import { Logger, MetricsCollector, HealthChecker } from './src/observability.js';
-import { LifecycleManager } from './src/lifecycle.js';
+import { Logger, MetricsCollector, HealthChecker, createDefaultMetrics } from './src/observability.js';
+import { LifecycleManager, createToolRegistryAdapter, createPermissionContextAdapter, createSessionManagerAdapter, createStreamingResponseHandlerAdapter } from './src/lifecycle.js';
 
 /**
  * OpenClaw plugin definition.
@@ -96,6 +96,7 @@ const harnessRangerPlugin = {
     const pluginConfig = api.pluginConfig ?? {};
 
     const config = {
+      ...pluginConfig,
       maxContextTurns: pluginConfig.maxContextTurns ?? 12,
       maxBudgetTokens: pluginConfig.maxBudgetTokens ?? 4000,
       compactAfterTurns: pluginConfig.compactAfterTurns ?? 16,
@@ -137,13 +138,15 @@ const harnessRangerPlugin = {
     const subagentManager = new SubagentManager(config.subagent);
 
     // Reliability
-    const fallbackLadder = new FallbackLadder();
+    // FallbackLadder is a utility object (writeThroughCache, retryWithBackoff,
+    // CircuitBreaker, ...), not a class — `new` here crashed registration.
+    const fallbackLadder = FallbackLadder;
 
     // Meta
     const incidentLog = new IncidentLog();
     const promptBudgetAnalyzer = new PromptBudgetAnalyzer();
     const unknownUnknowns = new UnknownUnknownsFramework();
-    const embeddingMatcher = new SemanticMatcher(new LocalEmbeddingProvider(64));
+    const embeddingMatcher = new SemanticMatcher(new LocalEmbeddingProvider({ dimensions: 64 }));
     const logger = new Logger({ module: 'harness-ranger' });
     const metricsCollector = new MetricsCollector();
     const healthChecker = new HealthChecker();
@@ -151,6 +154,68 @@ const harnessRangerPlugin = {
 
     // Integrate embedding matcher with tool registry
     integrateWithToolRegistry(toolRegistry, { matcher: embeddingMatcher, threshold: config.semanticMatchingThreshold });
+
+    // -------------------------------------------------------------------
+    // Wire prompt modules into PromptSectionManager at startup.
+    // Each module's toPromptSection() output becomes an independently
+    // editable, versioned section in the composed system prompt.
+    // setSection(name, section) is async (persists to disk) — install in
+    // the background and surface failures through the plugin logger.
+    // -------------------------------------------------------------------
+    // The five modules do not share a toPromptSection() contract:
+    // formatting-policy/anti-engagement return full section objects,
+    // citation-rules a partial object, injection-defense/negative-examples
+    // a raw markdown string. Normalize all shapes to a valid section here.
+    const toSection = (raw, fallbackName, order) => {
+      if (typeof raw === 'string') {
+        return { name: fallbackName, content: raw, enabled: true, order };
+      }
+      return { enabled: true, order, ...raw, name: raw.name ?? fallbackName };
+    };
+    const promptModuleSections = [
+      toSection(formattingPolicy.toPromptSection(), 'formatting_policy', 2),
+      toSection(antiEngagement.toPromptSection(), 'anti_engagement', 3),
+      toSection(citationRules.toPromptSection(), 'citation_rules', 4),
+      toSection(injectionDefense.toPromptSection(), 'injection_defense', 5),
+      toSection(negativeExamples.toPromptSection(), 'negative_examples', 6),
+    ];
+    Promise.all(
+      promptModuleSections.map((sec) => promptSectionManager.setSection(sec.name, sec)),
+    ).catch((err) => {
+      api.logger.warn(`[harness-ranger] Failed to install prompt sections: ${err.message}`);
+    });
+
+    // -------------------------------------------------------------------
+    // Register lifecycle adapters so start/stop/health flows through
+    // all core components.
+    // -------------------------------------------------------------------
+    lifecycleManager.register(createToolRegistryAdapter(toolRegistry));
+    lifecycleManager.register(createPermissionContextAdapter(permissionContext));
+    lifecycleManager.register(createSessionManagerAdapter(sessionManager));
+    lifecycleManager.register(createStreamingResponseHandlerAdapter(streamingHandler));
+
+    // -------------------------------------------------------------------
+    // Wire observability: seed default metrics on the exposed collector
+    // (incremented from the hooks below) and register health checks
+    // against the live subsystems, so getMetrics()/runChecks() return
+    // real data.
+    // -------------------------------------------------------------------
+    const defaultMetrics = createDefaultMetrics(metricsCollector);
+
+    healthChecker.registerCheck('tool-registry', async () => {
+      const count = toolRegistry.getToolCount();
+      if (count === 0) {
+        return { status: 'degraded', message: 'No tools registered' };
+      }
+      return { status: 'healthy', message: `${count} tools registered` };
+    });
+    healthChecker.registerCheck('sessions', async () => {
+      return { status: 'healthy', message: `${sessionManager.getSessionCount()} active sessions` };
+    });
+    healthChecker.registerCheck('subagents', async () => {
+      const active = subagentManager.listActive().length;
+      return { status: 'healthy', message: `${active} active subagents` };
+    });
 
     api.logger.info(
       `[harness-ranger] Initialized v0.4.0 ` +
@@ -191,6 +256,9 @@ const harnessRangerPlugin = {
           user,
           ctx?.resource ?? null,
         );
+        defaultMetrics.permissionChecksTotal.inc(1, {
+          result: permResult.allowed ? 'allowed' : 'blocked',
+        });
 
         if (!permResult.allowed) {
           api.logger.warn(
@@ -252,6 +320,11 @@ const harnessRangerPlugin = {
       if (!toolName) return;
 
       try {
+        defaultMetrics.toolCallsTotal.inc(1, {
+          tool: toolName,
+          status: result && typeof result === 'object' && result.error ? 'error' : 'ok',
+        });
+
         const sessionId = ctx?.sessionId ?? ctx?.threadId;
         if (sessionId) {
           try {
@@ -260,6 +333,21 @@ const harnessRangerPlugin = {
             api.logger.warn(
               `[harness-ranger] Failed to record tool result: ${err.message}`,
             );
+          }
+        }
+
+        // Log tool errors as incidents for postmortem-driven prompt updates
+        if (result && typeof result === 'object' && result.error) {
+          try {
+            incidentLog.logIncident({
+              type: 'tool_error',
+              toolName,
+              error: typeof result.error === 'string' ? result.error : JSON.stringify(result.error),
+              sessionId: ctx?.sessionId ?? ctx?.threadId ?? 'unknown',
+              timestamp: new Date().toISOString(),
+            });
+          } catch (incidentErr) {
+            // Never let incident logging break the hook
           }
         }
       } catch (err) {
@@ -279,12 +367,24 @@ const harnessRangerPlugin = {
       id: 'harness-ranger',
 
       /** Required by OpenClaw plugin service lifecycle (v2026.4+) */
-      start() {},
+      start() {
+        lifecycleManager.start().catch(err => {
+          api.logger.warn(`[harness-ranger] Lifecycle start error: ${err.message}`);
+        });
+      },
+
+      /** Graceful shutdown — stop all components, save state, clear timers */
+      async stop() {
+        await lifecycleManager.stop();
+      },
 
       // --- Core ---
 
-      /** Semantic tool search */
+      /** Tool search — uses semantic matching when available, falls back to keyword */
       findTools(query, context = {}) {
+        if (toolRegistry.findToolsSemantic && query && typeof query === 'string' && query.length > 0) {
+          return toolRegistry.findToolsSemantic(query, context);
+        }
         return toolRegistry.findTools(query, context);
       },
 
@@ -295,6 +395,11 @@ const harnessRangerPlugin = {
           await sessionManager.compactSession(sessionId);
         }
         return session;
+      },
+
+      /** Record a message in the session (feeds compaction) */
+      recordMessage(sessionId, message) {
+        return sessionManager.addMessage(sessionId, message);
       },
 
       /** Register a custom tool */
@@ -338,9 +443,11 @@ const harnessRangerPlugin = {
 
       /** Compose system prompt with all sections and runtime injections */
       async composeSystemPrompt(basePrompt, sessionContext = {}) {
-        let prompt = promptSectionManager.compose(basePrompt);
+        const prompt = promptSectionManager.compose(basePrompt);
+        // inject() returns { prompt, injected } — callers of this API get
+        // the composed string; use getRuntimeInjector() for injection details.
         const injection = runtimeInjector.inject(prompt, sessionContext);
-        return injection;
+        return injection.prompt;
       },
 
       // --- Safety ---
@@ -355,9 +462,9 @@ const harnessRangerPlugin = {
         return doomLoopDetector;
       },
 
-      /** Spawn a subagent */
-      spawnSubagent(subagentConfig) {
-        return subagentManager.spawn(subagentConfig);
+      /** Spawn a subagent with depth tracking */
+      spawnSubagent(subagentConfig, context = {}) {
+        return subagentManager.spawn(subagentConfig, { depth: 0, ...context });
       },
 
       // --- Meta ---
@@ -376,6 +483,21 @@ const harnessRangerPlugin = {
             totalFailures: silentFailureDetector.getMetrics ? silentFailureDetector.getMetrics().totalFailures : 0,
           },
         };
+      },
+
+      /** Get the incident log for postmortem-driven prompt updates */
+      getIncidentLog() {
+        return incidentLog;
+      },
+
+      /** Get the unknown-unknowns framework (blindspot pass, reverse interview, etc.) */
+      getUnknownUnknowns() {
+        return unknownUnknowns;
+      },
+
+      /** Get the prompt budget analyzer */
+      getPromptBudgetAnalyzer() {
+        return promptBudgetAnalyzer;
       },
 
       /** Get the lifecycle manager */

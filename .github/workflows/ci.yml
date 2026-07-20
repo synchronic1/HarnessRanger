@@ -42,8 +42,12 @@ jobs:
 
       - name: Check for hardcoded secrets
         run: |
-          # Scan for common secret patterns
-          ! grep -r "password\|secret\|token\|api[_-]?key" src/ index.js --include="*.js" | grep -v "^.*:.*\/\/" || exit 0
+          # Scan for common secret patterns — fail if any found outside comments
+          if grep -rE "password|secret|token|api[_-]?key" src/ index.js --include="*.js" | grep -vE '^.*:.*//'; then
+            echo "ERROR: Hardcoded secrets detected in source files"
+            exit 1
+          fi
+          echo "✓ No hardcoded secrets found"
 
       - name: Verify no uuid dependency
         run: |
@@ -176,8 +180,9 @@ jobs:
 
       - name: Check test coverage
         run: |
-          echo "Test coverage tracking not yet configured"
-          echo "Recommendation: Add --experimental-test-coverage when Node 20+ coverage is stable"
+          echo "Test coverage tracking: running with --experimental-test-coverage"
+          node --experimental-test-coverage --test test/**/*.test.js 2>/dev/null || \
+          echo "Note: --experimental-test-coverage requires Node 22+. Skipping coverage report."
 
   # Build validation
   build:

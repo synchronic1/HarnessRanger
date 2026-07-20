@@ -886,6 +886,16 @@ export class UnknownUnknownsFramework {
   }
 
   /**
+   * Delete a workflow by ID.
+   *
+   * @param {string} workflowId - The workflow ID to delete
+   * @returns {boolean} Whether the workflow was found and deleted
+   */
+  deleteWorkflow(workflowId) {
+    return this.workflows.delete(workflowId);
+  }
+
+  /**
    * List all workflow IDs and names.
    *
    * @returns {Array<{id: string, name: string, stage: StageName, status: string}>}

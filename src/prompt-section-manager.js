@@ -10,6 +10,7 @@
 
 import fs from 'fs/promises';
 import path from 'path';
+import { estimateTokens } from './streaming-responses.js';
 
 // =========================================================================
 // Types (JSDoc)
@@ -135,7 +136,7 @@ function parseFrontmatter(fileContent) {
   const yamlBlock = match[1];
   const body = match[2].trimEnd();
 
-  const metadata = {};
+  const metadata = Object.create(null);
   const lines = yamlBlock.split('\n');
   let currentKey = null;
 
@@ -268,18 +269,6 @@ function compareSemver(a, b) {
 // Token Estimation
 // =========================================================================
 
-/**
- * Estimate token count using bytes/4 heuristic.
- *
- * @param {string} text
- * @returns {number}
- */
-function estimateTokenCount(text) {
-  if (typeof text !== 'string' || text.length === 0) return 0;
-  const bytes = new TextEncoder().encode(text).length;
-  return Math.ceil(bytes / 4);
-}
-
 // =========================================================================
 // Diff Helpers
 // =========================================================================
@@ -409,9 +398,9 @@ export class PromptSectionManager {
 
     for (const section of candidates) {
       const sectionText = `\n\n${section.content}`;
-      const sectionTokens = estimateTokenCount(sectionText);
+      const sectionTokens = estimateTokens(sectionText);
 
-      if (sectionTokens > tokenBudget) break;
+      if (sectionTokens > tokenBudget) continue;
 
       composed += sectionText;
       tokenBudget -= sectionTokens;
@@ -450,8 +439,9 @@ export class PromptSectionManager {
       this._addVersionSnapshot(name, existing.version, existing.content);
     }
 
-    // Ensure name is consistent
-    const merged = { ...section, name };
+    // Ensure name is consistent; default the fields compose() depends on
+    // so minimal sections ({ content }) are enabled and composable.
+    const merged = { enabled: true, tags: [], order: 100, ...section, name };
 
     this.sections.set(name, merged);
     await this._writeSectionFile(merged);
@@ -580,7 +570,7 @@ export class PromptSectionManager {
    * @returns {number}
    */
   estimateTokens(section) {
-    return estimateTokenCount(section.content);
+    return estimateTokens(section.content);
   }
 
   /**
@@ -592,7 +582,7 @@ export class PromptSectionManager {
     let total = 0;
     for (const section of this.sections.values()) {
       if (section.enabled) {
-        total += estimateTokenCount(section.content);
+        total += estimateTokens(section.content);
       }
     }
     return total;
@@ -671,6 +661,7 @@ export class PromptSectionManager {
    * @returns {Promise<void>}
    */
   async _writeSectionFile(section) {
+    await fs.mkdir(this.sectionDir, { recursive: true });
     const filePath = path.join(this.sectionDir, `${section.name}.md`);
     const content = toFrontmatter(section);
     await fs.writeFile(filePath, content, 'utf-8');

@@ -15,14 +15,14 @@ jobs:
     name: Automated Code Review
 
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v4
         with:
-          node-version: '20.x'
+          node-version: '22'
 
       - name: Install dependencies
         run: npm ci
@@ -33,7 +33,7 @@ jobs:
         with:
           files: |
             src/**
-            tests/**
+            test/**
             package.json
 
       - name: Analyze changes
@@ -80,18 +80,18 @@ jobs:
     name: Test Coverage Analysis
 
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
 
       - name: Setup Node.js
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v4
         with:
-          node-version: '20.x'
+          node-version: '22'
 
       - name: Install dependencies
         run: npm ci
 
-      - name: Run tests with coverage
-        run: npm test -- --coverage
+      - name: Run tests
+        run: npm test
 
       - name: Comment coverage stats
         uses: actions/github-script@v7
@@ -111,12 +111,12 @@ jobs:
     name: Semantic & Architecture Review
 
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
 
       - name: Setup Node.js
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v4
         with:
-          node-version: '20.x'
+          node-version: '22'
 
       - name: Install dependencies
         run: npm ci
@@ -140,12 +140,12 @@ jobs:
     name: Maintainability Score
 
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
 
       - name: Setup Node.js
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v4
         with:
-          node-version: '20.x'
+          node-version: '22'
 
       - name: Calculate metrics
         run: |
@@ -157,7 +157,9 @@ jobs:
         uses: actions/github-script@v7
         with:
           script: |
-            const comment = `## Maintainability Metrics\n\n- **Files**: 5 source modules\n- **Pattern Coverage**: 100%\n- **Modularity Score**: High\n\n✓ Ready for merge`;
+            const fs = require('fs');
+            const moduleCount = fs.readdirSync('src').filter(f => f.endsWith('.js')).length;
+            const comment = `## Maintainability Metrics\n\n- **Files**: ${moduleCount} source modules\n\nAutomated metrics only — see CI jobs for lint/test results.`;
             
             github.rest.issues.createComment({
               issue_number: context.issue.number,

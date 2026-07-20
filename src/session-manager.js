@@ -81,11 +81,16 @@ export class SessionManager {
       maxBudgetTokens: config.maxBudgetTokens ?? 4000,
       compactAfterTurns: config.compactAfterTurns ?? 16,
       sessionDir: config.sessionDir ?? '.openclaw/sessions',
+      maxSessions: config.maxSessions ?? 1000,
+      sessionTTL: config.sessionTTL ?? 86400000,
       ...config
     };
 
     this.sessions = new Map();
     this.metrics = new Map();
+
+    /** @type {Set<string>} — sessions currently being compacted (mutex) */
+    this._compacting = new Set();
   }
 
   setRuntime(runtime) {
@@ -103,6 +108,9 @@ export class SessionManager {
     }
 
     if (!this.sessions.has(sessionId)) {
+      // Evict oldest sessions if at capacity (LRU eviction)
+      this._evictIfNeeded();
+
       this.sessions.set(sessionId, {
         id: sessionId,
         messages: [],
@@ -119,9 +127,49 @@ export class SessionManager {
         lastAccessed: Date.now(),
         compactionCount: 0
       });
+    } else {
+      // Update lastAccessed for LRU tracking
+      const metrics = this.metrics.get(sessionId);
+      if (metrics) {
+        metrics.lastAccessed = Date.now();
+      }
     }
 
     return this.sessions.get(sessionId);
+  }
+
+  /**
+   * Evict sessions that exceed maxSessions (LRU) or have expired (TTL).
+   * Called before creating a new session to keep memory bounded.
+   * @private
+   */
+  _evictIfNeeded() {
+    const now = Date.now();
+    const maxSessions = this.config.maxSessions ?? 1000;
+    const sessionTTL = this.config.sessionTTL ?? 86400000;
+
+    // First pass: remove TTL-expired sessions
+    for (const [id, metrics] of this.metrics) {
+      if (now - metrics.lastAccessed > sessionTTL) {
+        this.sessions.delete(id);
+        this.metrics.delete(id);
+        this._compacting.delete(id);
+      }
+    }
+
+    // Second pass: if still over capacity, evict LRU (oldest lastAccessed)
+    if (this.sessions.size >= maxSessions) {
+      const entries = [...this.metrics.entries()]
+        .sort((a, b) => a[1].lastAccessed - b[1].lastAccessed);
+
+      const toEvict = this.sessions.size - maxSessions + 1;
+      for (let i = 0; i < toEvict && i < entries.length; i++) {
+        const [id] = entries[i];
+        this.sessions.delete(id);
+        this.metrics.delete(id);
+        this._compacting.delete(id);
+      }
+    }
   }
 
   /**
@@ -245,8 +293,17 @@ export class SessionManager {
     const session = this.sessions.get(sessionId);
     if (!session) return null;
 
+    // Compaction mutex: prevent concurrent compaction of the same session
+    if (this._compacting.has(sessionId)) {
+      return null;
+    }
+    this._compacting.add(sessionId);
+
     const messageCount = session.messages.length;
-    if (messageCount === 0) return null;
+    if (messageCount === 0) {
+      this._compacting.delete(sessionId);
+      return null;
+    }
 
     try {
       const result = await this._runCompactionLadder(session, summarizer);
@@ -269,6 +326,8 @@ export class SessionManager {
       console.error(`Error compacting session ${sessionId}:`, error);
       // Fall back to Tier 3 (slice) on any error
       return this._applyTier3(session);
+    } finally {
+      this._compacting.delete(sessionId);
     }
   }
 

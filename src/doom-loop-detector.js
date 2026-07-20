@@ -102,17 +102,18 @@ class NGramRepetitionDetector {
       this.tokenBuffer = this.tokenBuffer.slice(-this.windowSize);
     }
 
-    // Build n-grams from the new tokens
+    // Build n-grams spanning the full buffer (old + new tokens).
+    // This fixes the bug where n-grams never spanned the chunk boundary
+    // and the detector was permanently silent under streamed input.
     const newNGrams = [];
-    for (let i = 0; i < tokens.length; i++) {
-      const startIdx = this.tokenBuffer.length - tokens.length + i;
-      if (startIdx + this.n <= this.tokenBuffer.length) {
-        const ngram = this.tokenBuffer.slice(startIdx, startIdx + this.n).join(' ');
-        newNGrams.push(ngram);
-      }
+    for (let i = 0; i <= this.tokenBuffer.length - this.n; i++) {
+      const ngram = this.tokenBuffer.slice(i, i + this.n).join(' ');
+      newNGrams.push(ngram);
     }
 
-    // Update counts and check threshold
+    // Reset counts each analysis cycle to prevent stale counts and
+    // unbounded growth within a turn. Count fresh from the current buffer.
+    this.ngramCounts.clear();
     let maxCount = 0;
     let maxNGram = '';
     for (const ngram of newNGrams) {

@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test test/**/*.test.js",
-    "test:install": "node test/install-validation.test.js",
+    "test:install": "node --check index.js && node -e \"import('./index.js').then(m => { if (!m.default || !m.default.register) throw new Error('Invalid plugin export'); console.log('✓ Plugin exports valid'); })\"",
     "lint": "eslint src/"
   },
   "keywords": [
@@ -27,6 +27,16 @@
   "bugs": {
     "url": "https://github.com/synchronic1/enhanced-harness-plugin/issues"
   },
+  "files": [
+    "src/",
+    "bin/",
+    "self-improvement/",
+    "index.js",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "openclaw.plugin.json"
+  ],
   "devDependencies": {
     "eslint": "^8.57.1"
   },

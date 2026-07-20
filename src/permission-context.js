@@ -10,6 +10,21 @@
 
 const DEFAULT_CLEANUP_INTERVAL_MS = 60000;
 
+/**
+ * Normalize restrictedResources config into a Map.
+ * Accepts a Map, an array of [toolName, resources] entries, or a plain
+ * object ({ toolName: resources }) — the natural JSON config shape.
+ *
+ * @param {Map|Array|Object|null|undefined} value
+ * @returns {Map<string, string[]>}
+ */
+function normalizeRestrictedResources(value) {
+  if (!value) return new Map();
+  if (value instanceof Map || Array.isArray(value)) return new Map(value);
+  if (typeof value === 'object') return new Map(Object.entries(value));
+  return new Map();
+}
+
 export class PermissionContext {
   constructor(config) {
     config = config ?? {};
@@ -17,7 +32,7 @@ export class PermissionContext {
     this.runtime = null;
     this.checkCount = 0;
     this.deniedTools = new Set(config.deniedTools || []);
-    this.restrictedResources = new Map(config.restrictedResources || []);
+    this.restrictedResources = normalizeRestrictedResources(config.restrictedResources);
 
     // Rate limiting state
     this._rateLimitStore = new Map();

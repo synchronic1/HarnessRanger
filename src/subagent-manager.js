@@ -11,7 +11,7 @@
  */
 
 import { randomUUID } from 'crypto';
-import { execSync } from 'child_process';
+import { execFileSync } from 'child_process';
 import path from 'path';
 import fs from 'fs';
 
@@ -147,9 +147,16 @@ export class SubagentManager {
       throw new Error('Subagent spawn requires a prompt');
     }
 
-    const depth = context.depth ?? 0;
     const parentId = context.parentId ?? null;
     const sessionId = context.sessionId ?? null;
+
+    // Derive depth: explicit context.depth, or parent's depth + 1 when
+    // spawned with a parentId — so nested spawns are capped even if the
+    // caller doesn't thread depth manually.
+    let depth = context.depth ?? 0;
+    if (parentId && this.depthTracker.has(parentId)) {
+      depth = Math.max(depth, this.depthTracker.get(parentId).depth + 1);
+    }
 
     // Enforce depth-1 cap
     if (depth >= MAX_SUBAGENT_DEPTH) {
@@ -157,6 +164,16 @@ export class SubagentManager {
         `Cannot spawn subagent '${config.name}': maximum subagent depth ` +
         `(${MAX_SUBAGENT_DEPTH}) exceeded. Current depth: ${depth}. ` +
         `Subagents cannot spawn sub-subagents.`
+      );
+    }
+
+    // Enforce maxSubagents cap
+    const maxSubagents = this.config.maxSubagents ?? 8;
+    const activeCount = this.getActiveCount();
+    if (activeCount >= maxSubagents) {
+      throw new Error(
+        `Cannot spawn subagent '${config.name}': maximum active subagents ` +
+        `(${maxSubagents}) reached. Currently ${activeCount} active.`
       );
     }
 
@@ -787,8 +804,8 @@ export class SubagentManager {
       );
 
       // Check if we're in a git repository
-      const gitTopLevel = execSync(
-        'git rev-parse --show-toplevel 2>/dev/null',
+      const gitTopLevel = execFileSync(
+        'git', ['rev-parse', '--show-toplevel'],
         { encoding: 'utf-8', timeout: 5000 }
       ).trim();
 
@@ -805,8 +822,8 @@ export class SubagentManager {
       fs.mkdirSync(path.dirname(worktreePath), { recursive: true });
 
       // Create the worktree (detached HEAD — no branch needed)
-      execSync(
-        `git worktree add --detach "${worktreePath}" HEAD 2>&1`,
+      execFileSync(
+        'git', ['worktree', 'add', '--detach', worktreePath, 'HEAD'],
         { encoding: 'utf-8', timeout: 15000 }
       );
 
@@ -841,8 +858,8 @@ export class SubagentManager {
 
     try {
       if (fs.existsSync(worktreePath)) {
-        execSync(
-          `git worktree remove "${worktreePath}" 2>&1`,
+        execFileSync(
+          'git', ['worktree', 'remove', worktreePath],
           { encoding: 'utf-8', timeout: 10000 }
         );
         console.log(
@@ -852,8 +869,8 @@ export class SubagentManager {
     } catch (error) {
       // If normal removal fails (e.g., dirty worktree), try force removal
       try {
-        execSync(
-          `git worktree remove --force "${worktreePath}" 2>&1`,
+        execFileSync(
+          'git', ['worktree', 'remove', '--force', worktreePath],
           { encoding: 'utf-8', timeout: 10000 }
         );
         console.log(

@@ -136,14 +136,15 @@ function evaluateCondition(condition, context) {
     case 'toolFailure': {
       const toolName = condition.toolName;
       const threshold = condition.count ?? 1;
+      const toolFailures = context.toolFailures ?? {};
 
       if (toolName) {
         // Check failures for a specific tool
-        return (context.toolFailures[toolName] ?? 0) >= threshold;
+        return (toolFailures[toolName] ?? 0) >= threshold;
       }
 
       // Check failures across all tools
-      const totalFailures = Object.values(context.toolFailures).reduce(
+      const totalFailures = Object.values(toolFailures).reduce(
         (sum, count) => sum + count,
         0,
       );

@@ -471,26 +471,58 @@ export function integrateWithToolRegistry(registry, options = {}) {
     );
   }
 
-  const provider =
+  // Accept an externally-constructed matcher (e.g. from index.js)
+  // or build one from options. threshold maps to minScore for the matcher —
+  // including when the matcher was passed in pre-built.
+  const matcher = options.matcher || new SemanticMatcher(
     options.provider ||
-    new LocalEmbeddingProvider({
-      dimensions: options.dimensions || 256,
-      ngramSize: options.ngramSize || 3
-    });
+      new LocalEmbeddingProvider({
+        dimensions: options.dimensions || 256,
+        ngramSize: options.ngramSize || 3
+      }),
+    {
+      topK: options.topK || 5,
+      minScore: options.threshold != null ? options.threshold
+        : (options.minScore != null ? options.minScore : 0.0)
+    }
+  );
 
-  const matcher = new SemanticMatcher(provider, {
-    topK: options.topK || 5,
-    minScore: options.minScore != null ? options.minScore : 0.0
-  });
+  if (options.matcher) {
+    if (options.threshold != null) matcher.minScore = options.threshold;
+    if (options.topK != null) matcher.topK = options.topK;
+  }
 
-  // Auto-index existing tools
+  // Patch registerTool to also index in the semantic matcher
+  const originalRegisterTool = registry.registerTool.bind(registry);
+  registry.registerTool = function (name, handler, metadata) {
+    const result = originalRegisterTool(name, handler, metadata);
+    // Index the newly registered tool
+    if (metadata && metadata.name) {
+      matcher.indexTools([metadata]);
+    } else if (typeof name === 'string') {
+      matcher.indexTools([{ name, ...(metadata || {}) }]);
+    }
+    return result;
+  };
+
+  // Patch removeTool to also de-index from the semantic matcher
+  const originalRemoveTool = registry.removeTool.bind(registry);
+  registry.removeTool = function (name) {
+    const result = originalRemoveTool(name);
+    matcher.removeFromIndex(name);
+    return result;
+  };
+
+  // Auto-index existing tools (if any were registered before integration)
   const autoIndex = options.autoIndex !== false;
   if (autoIndex) {
     const tools = [];
     for (const [, metadata] of registry.metadata) {
       tools.push(metadata);
     }
-    matcher.indexTools(tools);
+    if (tools.length > 0) {
+      matcher.indexTools(tools);
+    }
   }
 
   // Add findToolsSemantic method to the registry
