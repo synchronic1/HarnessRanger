@@ -1,12 +1,55 @@
 /**
  * Session Manager
  *
- * Token-aware session management with intelligent compaction
+ * Token-aware session management with speculative context compaction.
+ * Three-tier compaction ladder: cached summary + tail, on-the-fly summary + tail,
+ * or slice-based fallback. Background speculative compaction pre-populates
+ * the summary cache before the hard limit is reached.
+ *
  * Pattern from Claude Code porting workspace
  */
 
 import fs from 'fs/promises';
 import path from 'path';
+import { estimateTokens } from './streaming-responses.js';
+
+/**
+ * @typedef {Object} SummaryCache
+ * @property {string} summary - The cached summary text
+ * @property {number} summarizedUpTo - Index of the last summarized message
+ * @property {number} tokenCount - Token count of the summary
+ * @property {number} lastUpdated - Timestamp (ms since epoch)
+ * @property {number} version - Incremented on each update
+ */
+
+/**
+ * @typedef {Object} CompactionStatus
+ * @property {number} level - The compaction tier used (1, 2, or 3; 0 = no compaction)
+ * @property {number} summaryTokens - Token count of the summary (0 if Tier 3)
+ * @property {number} messagesSummarized - Number of messages folded into the summary
+ * @property {number} messagesKept - Number of messages retained verbatim
+ */
+
+/**
+ * Default token reserve for summary output (32K tokens).
+ * Subtracted from the budget before calculating what fits.
+ */
+const SUMMARY_TOKEN_RESERVE = 32000;
+
+/**
+ * Fraction of budget used for reserve when reserve exceeds total budget.
+ */
+const RESERVE_FALLBACK_FRACTION = 0.5;
+
+/**
+ * Fraction of messages to summarize (first N% of history).
+ */
+const SUMMARIZE_FRACTION = 0.95;
+
+/**
+ * Speculative trigger threshold as fraction of maxBudgetTokens.
+ */
+const SPECULATIVE_THRESHOLD = 0.9;
 
 /**
  * Sanitize sessionId to prevent path traversal attacks
@@ -31,7 +74,8 @@ function sanitizeSessionId(sessionId) {
 }
 
 export class SessionManager {
-  constructor(config = {}) {
+  constructor(config) {
+    config = config ?? {};
     this.config = {
       maxContextTurns: config.maxContextTurns ?? 12,
       maxBudgetTokens: config.maxBudgetTokens ?? 4000,
@@ -66,7 +110,8 @@ export class SessionManager {
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
         usage: { inputTokens: 0, outputTokens: 0 },
-        turnCount: 0
+        turnCount: 0,
+        summaryCache: null
       });
 
       this.metrics.set(sessionId, {
@@ -147,55 +192,403 @@ export class SessionManager {
   }
 
   /**
-   * Check if session should be compacted
+   * Check if session should be compacted.
+   *
+   * Returns true when token usage reaches the speculative threshold (90% of
+   * maxBudgetTokens). This triggers compactSession() which uses the three-tier
+   * compaction ladder. The speculativeCompact() method is called separately
+   * (not in the critical path) to pre-populate the summary cache.
+   *
+   * Uses estimateTokens() to count actual message content tokens
+   * instead of relying on stored usage counters. Images are counted
+   * at a flat 765 tokens each (Grok Build pattern).
    */
   shouldCompact(sessionId) {
     const session = this.sessions.get(sessionId);
     if (!session) return false;
 
-    const totalTokens = session.usage.inputTokens + session.usage.outputTokens;
+    // Count tokens from actual message content
+    let totalTokens = 0;
+    for (const msg of session.messages) {
+      if (!msg) continue;
+      if (msg.type === 'image') {
+        totalTokens += 765;
+      } else if (typeof msg.content === 'string') {
+        totalTokens += estimateTokens(msg.content);
+      } else if (typeof msg.content === 'object' && msg.content !== null) {
+        totalTokens += estimateTokens(msg.content);
+      }
+    }
+
     return (
       session.turnCount >= this.config.compactAfterTurns &&
-      totalTokens >= this.config.maxBudgetTokens * 0.9
+      totalTokens >= this.config.maxBudgetTokens * SPECULATIVE_THRESHOLD
     );
   }
 
   /**
-   * Compact session by removing older messages
+   * Compact session using the three-tier compaction ladder.
+   *
+   * @param {string} sessionId - The session to compact
+   * @param {Function} [summarizer] - Optional async function (messages) => summaryString.
+   *        If omitted, falls back to extractive summarization (first sentence of each message).
+   * @returns {Promise<CompactionStatus|null>} Compaction result, or null if no-op
    */
-  async compactSession(sessionId) {
+  async compactSession(sessionId, summarizer) {
     try {
       sanitizeSessionId(sessionId);
     } catch (error) {
       console.warn(`Invalid sessionId in compactSession: ${error.message}`);
-      return;
+      return null;
     }
 
     const session = this.sessions.get(sessionId);
-    if (!session) return;
+    if (!session) return null;
+
+    const messageCount = session.messages.length;
+    if (messageCount === 0) return null;
 
     try {
-      // Keep last N turns
-      const startIndex = Math.max(0, session.messages.length - this.config.maxContextTurns);
-      const compactedMessages = session.messages.slice(startIndex);
-
-      session.messages = compactedMessages;
-      session.turnCount = Math.min(session.turnCount, this.config.maxContextTurns);
+      const result = await this._runCompactionLadder(session, summarizer);
 
       const metrics = this.metrics.get(sessionId);
       if (metrics) {
         metrics.compactionCount++;
       }
 
-      console.log(`Compacted session ${sessionId}: kept last ${compactedMessages.length} messages`);
+      console.log(
+        `Compacted session ${sessionId}: ` +
+        `tier ${result.level}, ` +
+        `${result.messagesSummarized} summarized, ` +
+        `${result.messagesKept} kept, ` +
+        `${result.summaryTokens} summary tokens`
+      );
+
+      return result;
     } catch (error) {
       console.error(`Error compacting session ${sessionId}:`, error);
-      throw error;
+      // Fall back to Tier 3 (slice) on any error
+      return this._applyTier3(session);
     }
   }
 
   /**
+   * Run the three-tier compaction ladder.
+   *
+   * Tier 1: Use cached summary + last 5% of messages (if cache exists and fits)
+   * Tier 2: Summarize first 95% on the fly + last 5% (if no cache, or cache doesn't fit)
+   * Tier 3: Slice to maxContextTurns (last resort)
+   *
+   * @private
+   */
+  async _runCompactionLadder(session, summarizer) {
+    const messageCount = session.messages.length;
+    const splitIndex = Math.floor(messageCount * SUMMARIZE_FRACTION);
+    const tailMessages = session.messages.slice(splitIndex);
+    const tailTokens = this._countMessagesTokens(tailMessages);
+
+    const budget = this.config.maxBudgetTokens;
+    const reserve = Math.min(SUMMARY_TOKEN_RESERVE, budget * RESERVE_FALLBACK_FRACTION);
+    const availableBudget = budget - reserve;
+
+    // --- Tier 1: Use cached summary + last 5% ---
+    const cache = session.summaryCache;
+    if (cache && cache.summarizedUpTo >= splitIndex - 1) {
+      const totalNeeded = cache.tokenCount + tailTokens;
+      if (totalNeeded <= availableBudget) {
+        return this._applyTier1(session, cache, tailMessages);
+      }
+    }
+
+    // --- Tier 2: Summarize first 95% on the fly + last 5% ---
+    try {
+      const toSummarize = session.messages.slice(0, splitIndex);
+      if (toSummarize.length > 0) {
+        const summary = await this._summarizeMessages(toSummarize, summarizer);
+        const summaryTokens = estimateTokens(summary);
+
+        const totalNeeded = summaryTokens + tailTokens;
+        if (totalNeeded <= availableBudget) {
+          return this._applyTier2(session, summary, summaryTokens, splitIndex, tailMessages);
+        }
+      }
+    } catch (summarizeError) {
+      console.warn(`Summarization failed in Tier 2, falling back to Tier 3:`, summarizeError);
+    }
+
+    // --- Tier 3: Slice to maxContextTurns ---
+    return this._applyTier3(session);
+  }
+
+  /**
+   * Apply Tier 1 compaction: replace summarized messages with cached summary.
+   * @private
+   */
+  _applyTier1(session, cache, tailMessages) {
+    const summaryMessage = {
+      role: 'system',
+      content: `[Compacted Summary v${cache.version}]\n${cache.summary}`,
+      type: 'compacted_summary'
+    };
+
+    const keptCount = tailMessages.length;
+    session.messages = [summaryMessage, ...tailMessages];
+    session.turnCount = Math.min(session.turnCount, 1 + keptCount);
+
+    return {
+      level: 1,
+      summaryTokens: cache.tokenCount,
+      messagesSummarized: cache.summarizedUpTo + 1,
+      messagesKept: keptCount
+    };
+  }
+
+  /**
+   * Apply Tier 2 compaction: summarize first 95% on the fly, keep last 5%.
+   * Also populates the summary cache for future use.
+   * @private
+   */
+  _applyTier2(session, summary, summaryTokens, splitIndex, tailMessages) {
+    const cache = session.summaryCache;
+    session.summaryCache = {
+      summary,
+      summarizedUpTo: splitIndex - 1,
+      tokenCount: summaryTokens,
+      lastUpdated: Date.now(),
+      version: (cache?.version || 0) + 1
+    };
+
+    const summaryMessage = {
+      role: 'system',
+      content: `[Compacted Summary v${session.summaryCache.version}]\n${summary}`,
+      type: 'compacted_summary'
+    };
+
+    const keptCount = tailMessages.length;
+    session.messages = [summaryMessage, ...tailMessages];
+    session.turnCount = Math.min(session.turnCount, 1 + keptCount);
+
+    return {
+      level: 2,
+      summaryTokens,
+      messagesSummarized: splitIndex,
+      messagesKept: keptCount
+    };
+  }
+
+  /**
+   * Apply Tier 3 compaction: slice to maxContextTurns (original behavior).
+   * @private
+   */
+  _applyTier3(session) {
+    const startIndex = Math.max(0, session.messages.length - this.config.maxContextTurns);
+    const compactedMessages = session.messages.slice(startIndex);
+
+    const removedCount = session.messages.length - compactedMessages.length;
+    session.messages = compactedMessages;
+    session.turnCount = Math.min(session.turnCount, this.config.maxContextTurns);
+
+    return {
+      level: 3,
+      summaryTokens: 0,
+      messagesSummarized: removedCount,
+      messagesKept: compactedMessages.length
+    };
+  }
+
+  /**
+   * Speculative background compaction.
+   *
+   * Checks if token usage is at 90% of the budget threshold. If so, summarizes
+   * the first 95% of messages into the summary cache. This is called proactively
+   * (e.g., by a timer or after each message) so that when the hard limit fires,
+   * the cache is ready for Tier 1 of the compaction ladder.
+   *
+   * This method is intentionally not in the critical path of addMessage().
+   *
+   * @param {string} sessionId - The session to speculatively compact
+   * @param {Function} [summarizer] - Optional async function (messages) => summaryString
+   * @returns {Promise<boolean>} True if speculative compaction was performed
+   */
+  async speculativeCompact(sessionId, summarizer) {
+    try {
+      sanitizeSessionId(sessionId);
+    } catch (error) {
+      console.warn(`Invalid sessionId in speculativeCompact: ${error.message}`);
+      return false;
+    }
+
+    const session = this.sessions.get(sessionId);
+    if (!session) return false;
+
+    const messageCount = session.messages.length;
+    if (messageCount === 0) return false;
+
+    // Check if token usage is at the speculative threshold
+    const tokenCount = this.getTokenCount(sessionId);
+    if (tokenCount.total < this.config.maxBudgetTokens * SPECULATIVE_THRESHOLD) {
+      return false;
+    }
+
+    // Check if summary already covers all messages (no-op)
+    const cache = session.summaryCache;
+    if (cache && cache.summarizedUpTo >= messageCount - 1) {
+      return false;
+    }
+
+    // Calculate split point: first 95% of messages
+    const splitIndex = Math.floor(messageCount * SUMMARIZE_FRACTION);
+    const toSummarize = session.messages.slice(0, splitIndex);
+
+    if (toSummarize.length === 0) return false;
+
+    // Summarize the first 95% of messages
+    const summary = await this._summarizeMessages(toSummarize, summarizer);
+    const summaryTokens = estimateTokens(summary);
+
+    // Update the summary cache
+    session.summaryCache = {
+      summary,
+      summarizedUpTo: splitIndex - 1,
+      tokenCount: summaryTokens,
+      lastUpdated: Date.now(),
+      version: (cache?.version || 0) + 1
+    };
+
+    console.log(
+      `Speculative compaction for session ${sessionId}: ` +
+      `summarized ${toSummarize.length} messages ` +
+      `(${summaryTokens} tokens, v${session.summaryCache.version})`
+    );
+
+    return true;
+  }
+
+  /**
+   * Get compaction status for a session.
+   *
+   * @param {string} sessionId
+   * @returns {CompactionStatus|null} Status object, or null if session not found
+   */
+  getCompactionStatus(sessionId) {
+    const session = this.sessions.get(sessionId);
+    if (!session) return null;
+
+    const cache = session.summaryCache;
+    const messageCount = session.messages.length;
+
+    // Determine the current compaction level by inspecting the first message
+    let level = 3;
+    let summaryTokens = 0;
+    let messagesSummarized = 0;
+    let messagesKept = messageCount;
+
+    if (messageCount > 0 && session.messages[0]?.type === 'compacted_summary') {
+      if (cache) {
+        level = 1;
+        summaryTokens = cache.tokenCount;
+        messagesSummarized = cache.summarizedUpTo + 1;
+        messagesKept = messageCount - 1;
+      } else {
+        // Summary message exists but no cache (shouldn't happen, but be safe)
+        level = 2;
+        summaryTokens = estimateTokens(session.messages[0].content || '');
+        messagesSummarized = messageCount - 1;
+        messagesKept = 1;
+      }
+    } else if (messageCount < this.config.maxContextTurns) {
+      // No compaction has occurred
+      level = 0;
+    }
+
+    return {
+      level,
+      summaryTokens,
+      messagesSummarized,
+      messagesKept
+    };
+  }
+
+  /**
+   * Summarize an array of messages into a single string.
+   *
+   * If a summarizer callback is provided, it is called with the messages array
+   * and must return a summary string. Otherwise, falls back to extractive
+   * summarization (first sentence of each message).
+   *
+   * @private
+   * @param {Array} messages - Array of message objects
+   * @param {Function} [summarizer] - Async (messages) => summaryString
+   * @returns {Promise<string>} Summary text
+   */
+  async _summarizeMessages(messages, summarizer) {
+    if (typeof summarizer === 'function') {
+      return await summarizer(messages);
+    }
+    return this._extractiveSummarize(messages);
+  }
+
+  /**
+   * Extractive summarization fallback.
+   *
+   * Extracts the first sentence of each message's content and formats as
+   * `[role]: first sentence`. Non-string content (images, objects) is
+   * represented by a placeholder.
+   *
+   * @private
+   * @param {Array} messages - Array of message objects
+   * @returns {string} Extractive summary
+   */
+  _extractiveSummarize(messages) {
+    return messages
+      .filter(m => m != null)
+      .map(m => {
+        const role = m.role || 'user';
+        if (m.type === 'image') {
+          return `[${role}]: [Image]`;
+        }
+        if (typeof m.content === 'string') {
+          // Extract first sentence (split on sentence-ending punctuation followed by space)
+          const trimmed = m.content.trim();
+          const match = trimmed.match(/^(.+?[.!?])(?:\s|$)/);
+          const firstSentence = match ? match[1] : trimmed;
+          return `[${role}]: ${firstSentence}`;
+        }
+        if (typeof m.content === 'object' && m.content !== null) {
+          return `[${role}]: [Structured data]`;
+        }
+        return `[${role}]: [Empty]`;
+      })
+      .join('\n');
+  }
+
+  /**
+   * Count tokens for an array of messages.
+   *
+   * @private
+   * @param {Array} messages - Array of message objects
+   * @returns {number} Total token count
+   */
+  _countMessagesTokens(messages) {
+    let total = 0;
+    for (const msg of messages) {
+      if (!msg) continue;
+      if (msg.type === 'image') {
+        total += 765;
+      } else if (typeof msg.content === 'string') {
+        total += estimateTokens(msg.content);
+      } else if (typeof msg.content === 'object' && msg.content !== null) {
+        total += estimateTokens(msg.content);
+      }
+    }
+    return total;
+  }
+
+  /**
    * Update session metrics
+   *
+   * Accepts either explicit token counts (numbers) or raw text (strings).
+   * When a string is passed, estimateTokens() is used to derive the count.
    */
   updateMetrics(sessionId, inputTokens, outputTokens) {
     try {
@@ -206,13 +599,72 @@ export class SessionManager {
     }
 
     const session = this.getSession(sessionId);
-    session.usage.inputTokens += inputTokens;
-    session.usage.outputTokens += outputTokens;
+
+    const inputCount = typeof inputTokens === 'string'
+      ? estimateTokens(inputTokens)
+      : (inputTokens ?? 0);
+
+    const outputCount = typeof outputTokens === 'string'
+      ? estimateTokens(outputTokens)
+      : (outputTokens ?? 0);
+
+    session.usage.inputTokens += inputCount;
+    session.usage.outputTokens += outputCount;
 
     const metrics = this.metrics.get(sessionId);
     if (metrics) {
       metrics.lastAccessed = Date.now();
     }
+  }
+
+  /**
+   * Get token count for a session using estimateTokens().
+   *
+   * Counts tokens from actual message content rather than stored usage counters.
+   * Images are counted at a flat 765 tokens each (Grok Build pattern).
+   *
+   * @param {string} sessionId
+   * @returns {{ input: number, output: number, total: number, imageCount: number }}
+   */
+  getTokenCount(sessionId) {
+    const session = this.sessions.get(sessionId);
+    if (!session) {
+      return { input: 0, output: 0, total: 0, imageCount: 0 };
+    }
+
+    let input = 0;
+    let output = 0;
+    let imageCount = 0;
+
+    for (const msg of session.messages) {
+      if (!msg) continue;
+      if (msg.type === 'image') {
+        imageCount++;
+        input += 765;
+        continue;
+      }
+
+      const role = msg.role || 'user';
+      const content = msg.content;
+
+      if (typeof content === 'string') {
+        const tokens = estimateTokens(content);
+        if (role === 'assistant') {
+          output += tokens;
+        } else {
+          input += tokens;
+        }
+      } else if (typeof content === 'object' && content !== null) {
+        const tokens = estimateTokens(content);
+        if (role === 'assistant') {
+          output += tokens;
+        } else {
+          input += tokens;
+        }
+      }
+    }
+
+    return { input, output, total: input + output, imageCount };
   }
 
   /**

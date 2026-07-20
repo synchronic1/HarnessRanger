@@ -1,8 +1,8 @@
 {
   "id": "harness-ranger",
   "name": "HarnessRanger",
-  "description": "Enhanced tool registry with semantic matching, permission-aware execution, token-aware session management, and structured streaming responses.",
-  "version": "0.3.3",
+  "description": "Production-ready agent harness: protocol adapter, prompt section manager, speculative compaction, formatting policy, silent-failure detection, runtime injection, command safety, doom-loop detection, subagent manager, observability, and lifecycle management.",
+  "version": "0.4.0",
   "configSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -28,6 +28,31 @@
         "minimum": 0,
         "maximum": 1,
         "description": "Semantic similarity threshold for tool matching (0.0-1.0)"
+      },
+      "maxSessions": {
+        "type": "number",
+        "default": 1000,
+        "description": "Maximum in-memory sessions before LRU eviction"
+      },
+      "sessionTTL": {
+        "type": "number",
+        "default": 86400000,
+        "description": "Session idle TTL in milliseconds (default 24h)"
+      },
+      "rateLimit": {
+        "type": "object",
+        "default": { "enabled": true, "defaultMaxRequests": 60, "defaultWindowMs": 60000 },
+        "description": "Rate limiting configuration"
+      },
+      "commandSafety": {
+        "type": "object",
+        "default": { "blockedCommands": ["rm", "mv", "cp", "chmod", "chown", "dd", "mkfs", "shutdown", "reboot"] },
+        "description": "Command safety configuration"
+      },
+      "subagent": {
+        "type": "object",
+        "default": { "maxSubagents": 8, "worktreeIsolation": false },
+        "description": "Subagent manager configuration"
       }
     }
   },
@@ -50,6 +75,16 @@
     "semanticMatchingThreshold": {
       "label": "Matching Threshold",
       "help": "Semantic similarity threshold for tool matching (0.0 = match everything, 1.0 = exact match only)"
+    },
+    "maxSessions": {
+      "label": "Max Sessions",
+      "help": "Maximum in-memory sessions before LRU eviction",
+      "advanced": true
+    },
+    "sessionTTL": {
+      "label": "Session TTL (ms)",
+      "help": "Session idle time-to-live in milliseconds",
+      "advanced": true
     }
   }
 }

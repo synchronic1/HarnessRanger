@@ -4,6 +4,24 @@
  * Structured streaming pipeline from Claude Code patterns
  */
 
+/**
+ * Estimate token count from a chunk of text or object.
+ * Rough estimation: ~1 token per 4 characters.
+ * @param {string|object} chunk - Text or object to estimate tokens for
+ * @returns {number} Estimated token count
+ */
+export function estimateTokens(chunk) {
+  let text = '';
+
+  if (typeof chunk === 'string') {
+    text = chunk;
+  } else if (typeof chunk === 'object' && chunk !== null) {
+    text = JSON.stringify(chunk);
+  }
+
+  return Math.ceil(text.length / 4);
+}
+
 export class StreamingResponseHandler {
   constructor(config = {}) {
     this.config = config;
@@ -224,19 +242,10 @@ export class StreamingResponseHandler {
   }
 
   /**
-   * Token estimation for a chunk
+   * Token estimation for a chunk (delegates to standalone function)
    */
   estimateTokens(chunk) {
-    let text = '';
-
-    if (typeof chunk === 'string') {
-      text = chunk;
-    } else if (typeof chunk === 'object') {
-      text = JSON.stringify(chunk);
-    }
-
-    // Rough estimation: ~1 token per 4 characters
-    return Math.ceil(text.length / 4);
+    return estimateTokens(chunk);
   }
 
   /**
