@@ -152,6 +152,37 @@ describe('plugin registration (index.js)', () => {
     assert.ok(bridge, 'bridge getter exists');
     assert.strictEqual(bridge.isEnabled(), false, 'disabled unless configured');
   });
+
+  it('exposes a dashboard-safe memory selection matrix', () => {
+    const dashboard = svc.getHeurChainMemoryDashboard();
+    assert.strictEqual(dashboard.selection.selectedTransport, 'disabled');
+    assert.strictEqual(dashboard.selection.transportOptions.find((option) => option.id === 'cloud-api').available, false);
+    assert.strictEqual(dashboard.selection.recallOptions.find((option) => option.id === 'automatic').available, false);
+  });
+
+  it('selects the cloud adapter only when the Cloud API credentials are configured', () => {
+    let cloudService;
+    plugin.register({
+      pluginConfig: {
+        sessionDir: path.join(os.tmpdir(), `hr-cloud-regtest-${Date.now()}`),
+        heurchain: {
+          enabled: true,
+          transport: 'cloud-api',
+          cloud: { apiKey: 'test-key', tenant: 'test-tenant' },
+          memory: { enabled: true }
+        }
+      },
+      logger: { info: () => {}, warn: () => {}, error: () => {} },
+      on: () => {},
+      registerService: (service) => { cloudService = service; }
+    });
+
+    const dashboard = cloudService.getHeurChainMemoryDashboard();
+    assert.strictEqual(cloudService.getHeurChainBridge().transport, 'cloud-api');
+    assert.strictEqual(cloudService.getHeurChainBridge().isEnabled(), true);
+    assert.strictEqual(dashboard.selection.selectedTransport, 'cloud-api');
+    assert.strictEqual(dashboard.selection.transportOptions.find((option) => option.id === 'cloud-api').available, true);
+  });
 });
 
 describe('config normalization (permission-context)', () => {

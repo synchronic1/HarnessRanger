@@ -27,11 +27,11 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/synchronic1/enhanced-harness-plugin"
+    "url": "https://github.com/synchronic1/HarnessRanger"
   },
-  "homepage": "https://github.com/synchronic1/enhanced-harness-plugin#readme",
+  "homepage": "https://github.com/synchronic1/HarnessRanger#readme",
   "bugs": {
-    "url": "https://github.com/synchronic1/enhanced-harness-plugin/issues"
+    "url": "https://github.com/synchronic1/HarnessRanger/issues"
   },
   "files": [
     "src/",

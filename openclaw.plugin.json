@@ -244,13 +244,31 @@
       "heurchain": {
         "type": "object",
         "default": {
-          "enabled": false
+          "enabled": false,
+          "transport": "local-broker",
+          "enableLegacyTools": false,
+          "memory": {
+            "enabled": false,
+            "captureCompaction": true,
+            "captureIncidents": true,
+            "recallMode": "explicit",
+            "maxRecordChars": 4000,
+            "maxRecallResults": 5,
+            "maxRecallChars": 1000
+          }
         },
-        "description": "HeurChain memory-broker bridge: spills compacted context and incidents to durable memory, exposes heurchain_store/heurchain_search tools",
+        "additionalProperties": false,
+        "description": "Optional HeurChain memory: select the CT203 local broker or the authenticated Cloud API. Recalled memory is explicit and untrusted; automatic prompt recall is unavailable.",
         "properties": {
           "enabled": {
             "type": "boolean",
             "default": false
+          },
+          "transport": {
+            "type": "string",
+            "enum": ["local-broker", "cloud-api"],
+            "default": "local-broker",
+            "description": "Memory transport. Cloud API requires cloud.apiKey and cloud.tenant."
           },
           "brokerUrl": {
             "type": "string",
@@ -261,6 +279,11 @@
             "type": "string",
             "default": "openclaw",
             "description": "Agent identity used for memory namespacing"
+          },
+          "enableLegacyTools": {
+            "type": "boolean",
+            "default": false,
+            "description": "Advanced local-broker compatibility switch for unredacted heurchain_store/heurchain_search tools. Keep disabled for typed memory."
           },
           "apiKey": {
             "type": "string",
@@ -277,6 +300,68 @@
           "maxSpillChars": {
             "type": "number",
             "default": 200000
+          },
+          "cloud": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Credentials and endpoint for the published HeurChain Cloud API. Used only when transport is cloud-api.",
+            "properties": {
+              "baseUrl": {
+                "type": "string",
+                "default": "https://api.heurchain.com"
+              },
+              "apiKey": {
+                "type": "string",
+                "description": "X-HeurChain-API-Key for HeurChain Cloud"
+              },
+              "tenant": {
+                "type": "string",
+                "description": "X-HeurChain-Tenant for HeurChain Cloud"
+              }
+            }
+          },
+          "memory": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Safe typed-memory policy. Enables redacted capture and explicit recall only.",
+            "properties": {
+              "enabled": {
+                "type": "boolean",
+                "default": false
+              },
+              "captureCompaction": {
+                "type": "boolean",
+                "default": true
+              },
+              "captureIncidents": {
+                "type": "boolean",
+                "default": true
+              },
+              "recallMode": {
+                "type": "string",
+                "enum": ["explicit", "automatic"],
+                "default": "explicit",
+                "description": "Automatic remains unavailable until a host-owned prompt injection point is implemented."
+              },
+              "maxRecordChars": {
+                "type": "integer",
+                "minimum": 256,
+                "maximum": 20000,
+                "default": 4000
+              },
+              "maxRecallResults": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 20,
+                "default": 5
+              },
+              "maxRecallChars": {
+                "type": "integer",
+                "minimum": 100,
+                "maximum": 4000,
+                "default": 1000
+              }
+            }
           }
         }
       }
@@ -318,8 +403,8 @@
       "advanced": true
     },
     "heurchain": {
-      "label": "HeurChain Bridge",
-      "help": "Durable memory integration: compaction spill, incident mirror, and memory tools via the HeurChain broker",
+      "label": "HeurChain Memory",
+      "help": "Select the local broker or configured Cloud API. The dashboard exposes transport readiness, capture toggles, and explicit untrusted recall.",
       "advanced": true
     }
   }

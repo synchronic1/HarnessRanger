@@ -63,6 +63,36 @@ harness-evolve judge-health --workspace . --backend local-cpu
 
 Queue bounded, redacted evaluation cases only after the health check succeeds. A CUDA worker may be selected explicitly where available; see the [evidence-gated evolution guide](./self-improvement/README.md#offline-llm-judge) for the 6 GB VRAM starting profile, model-worker setup, and case format.
 
+### Optional HeurChain memory
+
+HeurChain is disabled by default. The OpenClaw service exposes `getHeurChainMemoryDashboard()` for a dashboard to render the selected transport, configuration readiness, capture toggles, recall policy, limits, and non-sensitive counters; `checkHeurChainMemoryHealth()` is an explicit health probe for a dashboard refresh.
+
+- `local-broker` connects to the existing CT203 broker contract.
+- `cloud-api` connects to `https://api.heurchain.com` only after `cloud.apiKey` and `cloud.tenant` are supplied by the host. It is intentionally a separate adapter, not a URL substitution for the legacy broker.
+- Typed memory stores redacted, bounded `fact`, `procedure`, and `episode` records. Compaction and incident capture can be toggled independently.
+- Recall is explicit and returned as untrusted context. Automatic prompt recall is shown as unavailable because HarnessRanger has no verified host-owned prompt-injection point for it.
+- The older unredacted `heurchain_store` and `heurchain_search` local-broker compatibility tools are disabled by default (`enableLegacyTools: false`) and are never registered for Cloud API mode.
+
+```json
+{
+  "heurchain": {
+    "enabled": true,
+    "transport": "cloud-api",
+    "agentName": "openclaw",
+    "cloud": {
+      "apiKey": "set-by-host",
+      "tenant": "set-by-host"
+    },
+    "memory": {
+      "enabled": true,
+      "captureCompaction": true,
+      "captureIncidents": true,
+      "recallMode": "explicit"
+    }
+  }
+}
+```
+
 ### Manual OpenClaw setup
 
 1. Clone or copy to `~/.openclaw/plugins/harness-ranger`
