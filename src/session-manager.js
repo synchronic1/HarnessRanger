@@ -51,6 +51,45 @@ const SUMMARIZE_FRACTION = 0.95;
  */
 const SPECULATIVE_THRESHOLD = 0.9;
 
+const MAX_PRESERVED_STRUCTURED_LINES = 20;
+const MAX_PRESERVED_STRUCTURED_CHARS = 1200;
+
+function truncateText(value, limit) {
+  return value.length <= limit ? value : `${value.slice(0, limit)}…[truncated]`;
+}
+
+function preservedStructuredText(content) {
+  const lines = content.split(/\r?\n/);
+  const preserved = [];
+  let inCodeBlock = false;
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith('```')) {
+      inCodeBlock = !inCodeBlock;
+      preserved.push(line);
+    } else if (
+      inCodeBlock ||
+      /\|/.test(line) ||
+      /^(?:[-*+]\s+|\d+[.)]\s+)/.test(trimmed) ||
+      /\b\d{4}-\d{2}-\d{2}\b/.test(line) ||
+      /\b(?:today|yesterday|tomorrow|last\s+(?:week|month|year)|\d+\s+(?:days?|weeks?|months?|years?)\s+ago)\b/i.test(line)
+    ) {
+      preserved.push(line);
+    }
+    if (preserved.length >= MAX_PRESERVED_STRUCTURED_LINES) break;
+  }
+  const unique = [...new Set(preserved.map((line) => line.trimEnd()).filter(Boolean))];
+  return unique.length === 0 ? '' : truncateText(unique.join('\n'), MAX_PRESERVED_STRUCTURED_CHARS);
+}
+
+function stringifyStructuredContent(content) {
+  try {
+    return truncateText(JSON.stringify(content), MAX_PRESERVED_STRUCTURED_CHARS);
+  } catch {
+    return '[Unserializable structured data]';
+  }
+}
+
 /**
  * Sanitize sessionId to prevent path traversal attacks
  * @param {string} sessionId - Raw session ID from user input
@@ -590,9 +629,9 @@ export class SessionManager {
   /**
    * Extractive summarization fallback.
    *
-   * Extracts the first sentence of each message's content and formats as
-   * `[role]: first sentence`. Non-string content (images, objects) is
-   * represented by a placeholder.
+   * Extracts the first sentence of each message and preserves bounded rows,
+   * lists, code, and date-bearing lines that would otherwise be lost. This is
+   * a deterministic fallback, not a replacement for a host-provided summarizer.
    *
    * @private
    * @param {Array} messages - Array of message objects
@@ -611,10 +650,13 @@ export class SessionManager {
           const trimmed = m.content.trim();
           const match = trimmed.match(/^(.+?[.!?])(?:\s|$)/);
           const firstSentence = match ? match[1] : trimmed;
-          return `[${role}]: ${firstSentence}`;
+          const structured = preservedStructuredText(trimmed);
+          return structured
+            ? `[${role}]: ${firstSentence}\n[Preserved structured content]\n${structured}`
+            : `[${role}]: ${firstSentence}`;
         }
         if (typeof m.content === 'object' && m.content !== null) {
-          return `[${role}]: [Structured data]`;
+          return `[${role}]: [Structured data]\n${stringifyStructuredContent(m.content)}`;
         }
         return `[${role}]: [Empty]`;
       })

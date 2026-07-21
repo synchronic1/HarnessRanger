@@ -93,7 +93,9 @@
               "minOfflineImprovement": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.05 },
               "minConfidenceLowerBound": { "type": "number", "minimum": -1, "maximum": 1, "default": 0 },
               "canaryNonInferiorityMargin": { "type": "number", "minimum": -1, "maximum": 0, "default": -0.02 },
-              "maxOperationalRegression": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.1 }
+              "maxOperationalRegression": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.1 },
+              "minCrossJudgeAgreement": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.75 },
+              "maxDisputedTaskRate": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.2 }
             }
           }
         },

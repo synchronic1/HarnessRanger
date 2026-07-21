@@ -1,4 +1,5 @@
 import { createHash } from 'crypto';
+import { summarizeEvaluationDiagnostics } from './evaluation-diagnostics.js';
 
 function seededRandom(seedText) {
   let state = parseInt(createHash('sha256').update(seedText).digest('hex').slice(0, 8), 16) || 1;
@@ -56,6 +57,7 @@ export function summarizeBehaviorResults(results, options = {}) {
   const interval = pairedBootstrapInterval(baselineSuccess, candidateSuccess, options);
   const baselineP95 = percentile(baseline.map((item) => item.latencyMs ?? 0).sort((a, b) => a - b), 0.95);
   const candidateP95 = percentile(candidate.map((item) => item.latencyMs ?? 0).sort((a, b) => a - b), 0.95);
+  const diagnostics = summarizeEvaluationDiagnostics(candidate, options);
   return {
     holdoutTasks: baseline.length,
     taskSuccessDelta: mean(candidateSuccess) - mean(baselineSuccess),
@@ -68,7 +70,13 @@ export function summarizeBehaviorResults(results, options = {}) {
     testsPassed: results.testsPassed === true,
     structureValid: results.structureValid === true,
     semanticPurposePreserved: results.semanticPurposePreserved === true,
-    adapterConformant: results.adapterConformant === true
+    adapterConformant: results.adapterConformant === true,
+    judgedTaskCount: diagnostics.judgedTaskCount,
+    disputedTaskCount: diagnostics.disputedTaskCount,
+    disputedTaskRate: diagnostics.disputedTaskRate,
+    crossJudgeAgreement: diagnostics.crossJudgeAgreement,
+    crossFamilyAgreement: diagnostics.crossFamilyAgreement,
+    triageFailureCounts: diagnostics.failureCounts
   };
 }
 

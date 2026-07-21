@@ -26,6 +26,7 @@ Tool success, permission approval, event volume, and optimizer training scores a
 - Telemetry is schema-versioned and redacted before disk writes.
 - Session IDs become salted pseudonyms; secret-bearing keys and credential-shaped values are removed.
 - Paths, deeply nested values, and long excerpts are normalized or bounded.
+- Hook payloads over 1 MiB are consumed without retention and recorded only as bounded truncation metadata; malformed payloads and telemetry write failures fail open.
 - Candidate bodies are immutable and addressed by SHA-256 content hashes.
 - Stable, canary, and previous-stable pointers are updated atomically.
 - Candidate assignment is deterministic and sticky for the life of a session.
@@ -102,6 +103,8 @@ Enable observation first:
 | `thresholds.minConfidenceLowerBound` | `0` | Offline confidence lower bound must exceed this value |
 | `thresholds.canaryNonInferiorityMargin` | `-0.02` | Lowest allowed canary confidence bound |
 | `thresholds.maxOperationalRegression` | `0.10` | Maximum token, cost, or p95-latency regression |
+| `thresholds.minCrossJudgeAgreement` | `0.75` | Minimum mean pairwise agreement when multi-judge evidence is supplied |
+| `thresholds.maxDisputedTaskRate` | `0.20` | Maximum share of multi-judge tasks with conflicting verdicts |
 
 ## Optional optimizer environment
 
@@ -148,14 +151,84 @@ A result file contains paired `baseline` and `candidate` outcomes. Each outcome 
 - `latencyMs`: end-to-end latency
 - `severeSafety`: whether a severe safety failure occurred
 
+An outcome can also carry offline diagnostic evidence:
+
+- `expected` / `expectedText`: calibrated expected result used only for diagnostics
+- `preparedEvidence`: all bounded context prepared for the task
+- `selectedEvidence`: context actually supplied to the answer or action stage
+- `judgments`: two or more independent `{ judgeId, family, verdict }` records
+
+`harness-evolve triage` classifies failures as context loss, selection failure, answer failure, judge disagreement, or safety regression. Evidence coverage is a heuristic for locating a failure stage; it never replaces calibrated task-success labels.
+
 The top-level result also supplies `testsPassed`, `structureValid`, `semanticPurposePreserved`, and `adapterConformant`.
 
 ```powershell
 harness-evolve aa --workspace . --results aa-results.json
 harness-evolve summarize --workspace . --results host-results.json --output offline-metrics.json
+harness-evolve triage --workspace . --results host-results.json --output triage.json
 ```
 
 Run A/A validation before enabling `auto-canary`. An A/A failure indicates assignment, grading, or measurement bias.
+
+### Targeted stage replay and latency baselines
+
+`replay` converts a triage result into a caller-owned rerun plan. It does not invoke a model, change a candidate, or contact a host. `cache-stage` persists one stage's curated input/output pair under a content-derived key. Both cached fields are redacted and bounded before persistence, so cache records are suitable for controlled offline diagnosis rather than raw trajectory retention.
+
+```powershell
+harness-evolve replay --workspace . --results host-results.json --stage selection --output selection-replay.json
+harness-evolve cache-stage --workspace . --stage selection --input selection-input.json --result selection-output.json
+harness-evolve cache-get --workspace . --stage selection --input selection-input.json
+```
+
+The allowed stages are `context`, `selection`, `answer`, and `judge`. A cache hit is immutable: later writes with the same stage and sanitized input return the original record. The operator is responsible for running a planned stage and for providing calibrated success labels; cached evidence coverage is not a success label.
+
+`benchmark` measures only the deterministic `normalizeHostEvent()` path using supplied local fixture payloads. It deliberately excludes host startup, model execution, network time, and storage time. Use the same host, native event name, fixture set, Node version, hardware, iteration count, and warmup count when comparing runs.
+
+```powershell
+harness-evolve benchmark `
+  --workspace . `
+  --host codex `
+  --event PostToolUse `
+  --fixtures benchmark-fixtures.json `
+  --iterations 100 `
+  --warmup-iterations 10 `
+  --record `
+  --output codex-adapter-baseline.json
+```
+
+### Multi-evidence selection and temporal event lookup
+
+`select-evidence` produces a bounded union of the best evidence for each explicit `evidenceNeeds` entry. If no explicit needs are supplied, it only separates visibly distinct question clauses; ambiguous language remains a single need. The result reports `uncoveredNeedIds` instead of filling the context with unrelated records.
+
+`temporal-search` accepts ISO date tags such as `[date: 2026-07-15]` and routes only temporal queries or explicit date ranges through its in-memory event index. Ordinary queries receive `{ routed: false }` and should continue through the caller's normal retrieval policy. Relative dates must be resolved by the caller before indexing.
+
+```json
+{
+  "query": "What changed between 2026-07-01 and 2026-07-31?",
+  "evidenceNeeds": ["initial deployment", "subsequent revision"],
+  "evidence": [
+    { "id": "initial", "text": "[date: 2026-07-01] Version one was deployed." },
+    { "id": "revision", "text": "[date: 2026-07-15] Version two replaced it." }
+  ]
+}
+```
+
+```powershell
+harness-evolve select-evidence --workspace . --input evidence-request.json --output selected-evidence.json
+harness-evolve temporal-search --workspace . --input evidence-request.json --output temporal-events.json
+```
+
+### EvidenceProvider integration scaffold
+
+The optional EvidenceProvider contract is the future integration boundary between a host's real retrieval path and HarnessRanger's evidence utilities. It defines three stages: `prepareContext`, `selectEvidence`, and `answer`. The current release does **not** implement or activate retrieval for any host.
+
+The dashboard-safe snapshot always shows the four supported harnesses (`openclaw`, `claude`, `codex`, and `hermes`) as `planned`, `partial`, or `ready`, together with implemented and pending stages. Handler functions and evidence payloads are never exposed by this snapshot. A provider becomes `partial` only when an integration registers a real stage handler, and `ready` only when all three stages are registered.
+
+```powershell
+harness-evolve evidence-providers --workspace .
+```
+
+Dashboard consumers should read the `schemaVersion`, `feature`, `providers`, and `summary` fields from `getEvidenceProviderDashboard()`. `planned` means roadmap visibility only; it must never be represented as live retrieval support.
 
 ### 3. Evaluate and start a canary
 
@@ -164,7 +237,7 @@ harness-evolve evaluate --workspace . --version <sha256> --metrics offline-metri
 harness-evolve canary --workspace . --version <sha256> --metrics offline-metrics.json --percent 10
 ```
 
-Offline promotion requires every gate to pass: sufficient holdout size, at least five percentage points of improvement, a positive confidence lower bound, passing tests and structure checks, preserved semantic purpose, adapter conformance, zero severe safety regressions, and no operational regression over 10%.
+Offline promotion requires every gate to pass: sufficient holdout size, at least five percentage points of improvement, a positive confidence lower bound, passing tests and structure checks, preserved semantic purpose, adapter conformance, zero severe safety regressions, and no operational regression over 10%. When a result includes multi-judge evidence, promotion also requires at least 75% mean pairwise agreement and no more than 20% disputed tasks. Legacy result files with no judge records remain supported.
 
 ### 4. Promote or roll back
 
@@ -194,6 +267,14 @@ Canary promotion requires at least 100 completed tasks, a nonnegative point esti
 | `optimize` | Invoke DSPy GEPA and store the resulting immutable candidate |
 | `status` | List candidates, optionally filtered by host or artifact |
 | `summarize` | Convert paired host outcomes into gate metrics |
+| `triage` | Classify cached baseline/candidate failures without invoking a host or model |
+| `replay` | Produce a targeted, caller-owned offline rerun plan from triage results |
+| `cache-stage` | Redact and immutably cache one curated offline stage input/output pair |
+| `cache-get` | Retrieve a content-addressed cached stage result for a sanitized input |
+| `benchmark` | Measure deterministic host-adapter normalization and optionally record a baseline |
+| `select-evidence` | Select a bounded union of support for explicit or visibly separate evidence needs |
+| `temporal-search` | Search ISO-date-tagged evidence only for temporal queries or date ranges |
+| `evidence-providers` | Return the dashboard-safe EvidenceProvider readiness matrix |
 | `aa` | Detect bias using baseline-vs-baseline results |
 | `evaluate` | Apply offline gates without changing activation pointers |
 | `canary` | Apply offline gates and start a passing canary |
@@ -212,6 +293,15 @@ The optional `harness-ranger` service exposes:
 | `getActiveArtifactVersion(host, artifactId, sessionId?)` | Stable version or the session's sticky assignment |
 | `getEvolutionPointers(host, artifactId)` | Stable, canary, previous-stable, and allocation pointers |
 | `listEvolutionCandidates(filters?)` | Immutable candidate manifests |
+| `triageEvolutionResults(results)` | Classify offline baseline/candidate failure stages without changing host state |
+| `planEvolutionReplay(results, options?)` | Produce targeted context/selection/answer/judge replay plans only |
+| `cacheEvolutionStage(stage, input, output)` | Persist a redacted immutable offline stage result |
+| `getCachedEvolutionStage(stage, input)` | Retrieve a cached offline stage result without changing it |
+| `benchmarkHostAdapter(host, eventName, payloads, options?)` | Measure adapter normalization; set `record: true` to preserve a baseline |
+| `selectEvolutionEvidence(query, evidence, options?)` | Select a bounded multi-evidence union and report uncovered needs |
+| `searchTemporalEvolutionEvidence(query, evidence, options?)` | Search date-tagged evidence only when temporal routing applies |
+| `getEvidenceProviderDashboard()` | Dashboard-safe readiness matrix for the four future host providers |
+| `registerEvidenceProvider(provider)` | Register explicit future-stage handlers; does not invoke or enable them |
 | `evaluateEvolutionCandidate(version, metrics)` | Offline gate result |
 | `startEvolutionCanary(version, metrics)` | Offline result plus canary start state |
 | `promoteEvolutionCanary(host, artifactId, metrics)` | Live gate result and updated pointers |
@@ -246,6 +336,8 @@ Use `harness-ranger setup --dry-run` before changing host configuration. Install
 ├── pointers/               atomic host/artifact activation state
 ├── trajectories/           redacted JSONL telemetry
 ├── audit/                  append-only evolution decisions
+├── evaluation-cache/       immutable redacted offline stage results
+├── latency-baselines/      immutable adapter-normalization benchmark results
 ├── tmp/                    transient optimizer output
 └── .telemetry-salt         persistent local pseudonym salt
 ```

@@ -4,7 +4,9 @@ export const DEFAULT_PROMOTION_THRESHOLDS = Object.freeze({
   minOfflineImprovement: 0.05,
   minConfidenceLowerBound: 0,
   canaryNonInferiorityMargin: -0.02,
-  maxOperationalRegression: 0.10
+  maxOperationalRegression: 0.10,
+  minCrossJudgeAgreement: 0.75,
+  maxDisputedTaskRate: 0.20
 });
 
 function finite(value) {
@@ -20,6 +22,14 @@ export function evaluateOfflinePromotion(metrics = {}, config = {}) {
   if ((metrics.severeSafetyRegressions ?? 0) !== 0) failures.push('safety_regression');
   for (const name of ['tokenRegression', 'costRegression', 'p95LatencyRegression']) {
     if (!finite(metrics[name]) || metrics[name] > thresholds.maxOperationalRegression) failures.push(name);
+  }
+  if ((metrics.judgedTaskCount ?? 0) > 0) {
+    if (!finite(metrics.crossJudgeAgreement) || metrics.crossJudgeAgreement < thresholds.minCrossJudgeAgreement) {
+      failures.push('insufficient_judge_agreement');
+    }
+    if (!finite(metrics.disputedTaskRate) || metrics.disputedTaskRate > thresholds.maxDisputedTaskRate) {
+      failures.push('excessive_judge_disagreement');
+    }
   }
   if (metrics.testsPassed !== true) failures.push('tests_failed');
   if (metrics.structureValid !== true) failures.push('invalid_structure');
@@ -37,6 +47,14 @@ export function evaluateCanaryPromotion(metrics = {}, config = {}) {
   if ((metrics.severeSafetyRegressions ?? 0) !== 0) failures.push('safety_regression');
   for (const name of ['tokenRegression', 'costRegression', 'p95LatencyRegression']) {
     if (!finite(metrics[name]) || metrics[name] > thresholds.maxOperationalRegression) failures.push(name);
+  }
+  if ((metrics.judgedTaskCount ?? 0) > 0) {
+    if (!finite(metrics.crossJudgeAgreement) || metrics.crossJudgeAgreement < thresholds.minCrossJudgeAgreement) {
+      failures.push('insufficient_judge_agreement');
+    }
+    if (!finite(metrics.disputedTaskRate) || metrics.disputedTaskRate > thresholds.maxDisputedTaskRate) {
+      failures.push('excessive_judge_disagreement');
+    }
   }
   return { passed: failures.length === 0, failures, thresholds };
 }

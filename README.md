@@ -198,6 +198,8 @@ const permission = plugin.permissionContext.canExecute(
 ### 3. Session Persistence
 Token-aware session management with automatic compaction, usage tracking, and conversation replay.
 
+The deterministic compaction fallback preserves bounded structured rows, code, and date-bearing lines rather than replacing structured values with a placeholder. The composed prompt also includes a `context_preservation` section so model-backed compaction retains answer-bearing tables, schedules, tool results, state changes, and temporal anchors.
+
 ```javascript
 const session = plugin.sessionManager.getSession(sessionId);
 plugin.sessionManager.recordToolCall(sessionId, toolName, params);
@@ -247,6 +249,15 @@ GitHub Actions workflows included:
 - `getEvolutionPointers(host, artifactId)` - Inspect stable, canary, and rollback pointers
 - `listEvolutionCandidates(filters)` - List immutable candidate manifests
 - `evaluateEvolutionCandidate(version, metrics)` - Apply offline evidence gates
+- `triageEvolutionResults(results)` - Diagnose offline context, selection, answer, judge, and safety failure stages
+- `planEvolutionReplay(results, options?)` - Produce an offline targeted-stage rerun plan without invoking a host or model
+- `cacheEvolutionStage(stage, input, output)` - Persist a redacted immutable offline stage result
+- `getCachedEvolutionStage(stage, input)` - Retrieve a cached offline stage result without changing it
+- `benchmarkHostAdapter(host, eventName, payloads, options?)` - Measure deterministic adapter normalization; optional recorded baselines exclude fixture payloads
+- `selectEvolutionEvidence(query, evidence, options?)` - Select a bounded multi-evidence union and report uncovered needs
+- `searchTemporalEvolutionEvidence(query, evidence, options?)` - Search date-tagged evidence only when temporal routing applies
+- `getEvidenceProviderDashboard()` - Dashboard-safe readiness matrix for the four future host providers
+- `registerEvidenceProvider(provider)` - Register explicit future-stage handlers without enabling retrieval
 - `startEvolutionCanary(version, metrics)` - Start a passing fresh-session canary
 - `promoteEvolutionCanary(host, artifactId, metrics)` - Promote after live evidence passes
 - `rollbackEvolution(host, artifactId, version?)` - Restore a prior stable version
@@ -297,6 +308,8 @@ Full configuration and examples are in the [evidence-gated evolution guide](./se
 ### Agent contributors
 
 Coding agents must read the repository-level [AGENTS.md](./AGENTS.md). Changes under `self-improvement/` must also follow the scoped [self-improvement agent instructions](./self-improvement/AGENTS.md), which define the telemetry, evidence, promotion, rollback, dependency, and validation invariants for this feature.
+
+OpenAI GPT-5.6 through Codex provided significant engineering input during the July 20–21, 2026 up-revision and refactoring of HarnessRanger, including its evaluation-harness additions. See [AI-Assisted Development Attribution](./AI_ASSISTED_DEVELOPMENT.md) for the credited areas, implemented features, and provenance notes.
 
 ## License
 

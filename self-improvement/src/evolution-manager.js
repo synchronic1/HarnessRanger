@@ -2,6 +2,9 @@ import path from 'path';
 import { EvolutionAnnotator } from './evolution-annotator.js';
 import { EvolutionLogger } from './evolution-logger.js';
 import { EvolutionStore } from './evolution-store.js';
+import { EvidenceProviderRegistry } from './evidence-provider-registry.js';
+import { EvaluationReplayCache, planEvaluationReplay } from './evaluation-replay.js';
+import { HostLatencyBaselineStore, runHostLatencyBenchmark } from './host-latency-benchmark.js';
 import { evaluateCanaryPromotion, evaluateOfflinePromotion } from './promotion-gate.js';
 
 const MODES = new Set(['observe', 'evaluate', 'auto-canary']);
@@ -20,6 +23,14 @@ export class EvolutionManager {
     };
     if (!MODES.has(this.config.mode)) throw new TypeError(`Invalid evolution mode: ${this.config.mode}`);
     this.store = config.store ?? new EvolutionStore({ rootDir: this.config.storeDir });
+    this.evidenceProviders = config.evidenceProviders ?? new EvidenceProviderRegistry();
+    this.replayCache = config.replayCache ?? new EvaluationReplayCache({
+      rootDir: path.join(this.config.storeDir, 'evaluation-cache'),
+      redaction: config.redaction
+    });
+    this.latencyBaselines = config.latencyBaselines ?? new HostLatencyBaselineStore({
+      rootDir: path.join(this.config.storeDir, 'latency-baselines')
+    });
     this.logger = config.logger ?? new EvolutionLogger({
       trajectoryDir: path.join(this.config.storeDir, 'trajectories'),
       host: this.config.host,
@@ -49,7 +60,8 @@ export class EvolutionManager {
       mode: this.config.mode,
       host: this.config.host,
       started: this.started,
-      storeDir: this.config.storeDir
+      storeDir: this.config.storeDir,
+      evidenceProviders: this.evidenceProviders.getDashboardSnapshot().summary
     };
   }
 
@@ -115,6 +127,31 @@ export class EvolutionManager {
       metrics
     });
     return { candidate, ...result };
+  }
+
+  planEvaluationReplay(results, options = {}) {
+    return planEvaluationReplay(results, options);
+  }
+
+  cacheEvaluationStage(stage, input, output) {
+    return this.replayCache.put(stage, input, output);
+  }
+
+  getCachedEvaluationStage(stage, input) {
+    return this.replayCache.get(stage, input);
+  }
+
+  async benchmarkHostAdapter(host, eventName, payloads, options = {}) {
+    const result = runHostLatencyBenchmark(host, eventName, payloads, options);
+    return options.record === true ? this.latencyBaselines.put(result) : result;
+  }
+
+  getEvidenceProviderDashboard() {
+    return this.evidenceProviders.getDashboardSnapshot();
+  }
+
+  registerEvidenceProvider(provider) {
+    return this.evidenceProviders.register(provider);
   }
 
   async startCanary(version, metrics) {

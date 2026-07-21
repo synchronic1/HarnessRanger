@@ -31,11 +31,11 @@ describe('plugin registration (index.js)', () => {
         sessionDir: path.join(os.tmpdir(), `hr-regtest-${Date.now()}`),
         semanticMatchingThreshold: 0.42,
         deniedTools: ['forbidden_tool'],
-        restrictedResources: { toolY: ['/only-here'] },
+        restrictedResources: { toolY: ['/only-here'] }
       },
       logger: { info: () => {}, warn: (m) => warnings.push(m), error: (m) => warnings.push(m) },
       on: (name, fn) => { events[name] = fn; },
-      registerService: (s) => { svc = s; },
+      registerService: (s) => { svc = s; }
     };
 
     plugin.register(api);
@@ -50,11 +50,11 @@ describe('plugin registration (index.js)', () => {
     assert.deepStrictEqual(warnings, []);
   });
 
-  it('installs all five prompt-module sections and composes them', async () => {
+  it('installs all prompt-module sections and composes them', async () => {
     const psm = svc.getPromptSectionManager();
     // citation-rules names its own section (hyphenated); the others take
     // the normalizer's fallback names.
-    for (const name of ['formatting_policy', 'anti_engagement', 'citation-rules', 'injection_defense', 'negative_examples']) {
+    for (const name of ['formatting_policy', 'anti_engagement', 'citation-rules', 'injection_defense', 'negative_examples', 'context_preservation']) {
       assert.ok(psm.sections.has(name), `section '${name}' installed`);
     }
     const composed = await svc.composeSystemPrompt('BASE PROMPT');
@@ -66,7 +66,7 @@ describe('plugin registration (index.js)', () => {
   it('blocks deniedTools from plugin config through the live hook', async () => {
     const res = await events.before_tool_call(
       { toolName: 'forbidden_tool', params: {} },
-      { user: { id: 'u1', role: 'user' }, sessionId: 'regtest-1' },
+      { user: { id: 'u1', role: 'user' }, sessionId: 'regtest-1' }
     );
     assert.strictEqual(res?.blocked, true);
   });
@@ -75,7 +75,7 @@ describe('plugin registration (index.js)', () => {
     svc.registerTool('echo_tool', async () => 'ok', { name: 'echo_tool', description: 'echoes input', category: 'util' });
     await events.before_tool_call(
       { toolName: 'echo_tool', params: {} },
-      { user: { id: 'u1', role: 'user' }, sessionId: 'regtest-1' },
+      { user: { id: 'u1', role: 'user' }, sessionId: 'regtest-1' }
     );
     await events.after_tool_call({ toolName: 'echo_tool', result: 'ok' }, { sessionId: 'regtest-1' });
 
@@ -89,6 +89,29 @@ describe('plugin registration (index.js)', () => {
   it('findTools returns results via the semantic path', () => {
     const results = svc.findTools('echo something back', {});
     assert.ok(Array.isArray(results));
+  });
+
+  it('exposes host-neutral offline triage through the service', () => {
+    const result = svc.triageEvolutionResults({
+      baseline: [],
+      candidate: [{
+        taskId: 'selection',
+        expected: 'Sunday shift',
+        preparedEvidence: ['Admon has the Sunday shift.'],
+        selectedEvidence: ['Magdy has the weekday shift.'],
+        success: false
+      }]
+    });
+    assert.strictEqual(result.candidate.failureCounts.SELECTION_FAILURE, 1);
+  });
+
+  it('exposes the evidence-provider dashboard scaffold without enabling retrieval', () => {
+    const dashboard = svc.getEvidenceProviderDashboard();
+    assert.deepStrictEqual(dashboard.providers.map((provider) => provider.host), [
+      'openclaw', 'claude', 'codex', 'hermes'
+    ]);
+    assert.strictEqual(dashboard.summary.ready, 0);
+    assert.strictEqual(JSON.stringify(dashboard).includes('handlers'), false);
   });
 });
 
@@ -152,7 +175,7 @@ describe('subagent depth cap', () => {
     assert.strictEqual(typeof parentId, 'string');
     assert.throws(
       () => sm.spawn({ name: 'c', model: 'm', prompt: 'x' }, { parentId }),
-      /depth/,
+      /depth/
     );
   });
 });
@@ -169,7 +192,7 @@ describe('command-safety hardening', () => {
     'sudo -u root rm -rf /tmp',
     'su -c "rm -rf /"',
     'nice -n 10 rm -rf /tmp',
-    'timeout 5 rm -rf /',
+    'timeout 5 rm -rf /'
   ];
   const allowed = ['ls -la', 'git status', 'node script.js', 'find /tmp -name "*.log"'];
 

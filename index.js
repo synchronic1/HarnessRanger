@@ -64,7 +64,7 @@ import { UnknownUnknownsFramework } from './src/unknown-unknowns.js';
 import { SemanticMatcher, LocalEmbeddingProvider, integrateWithToolRegistry } from './src/embedding-matcher.js';
 import { Logger, MetricsCollector, HealthChecker, createDefaultMetrics } from './src/observability.js';
 import { LifecycleManager, createToolRegistryAdapter, createPermissionContextAdapter, createSessionManagerAdapter, createStreamingResponseHandlerAdapter } from './src/lifecycle.js';
-import { EvolutionManager, collector } from './self-improvement/src/index.js';
+import { EvolutionManager, collector, searchTemporalEvidence, selectMultiEvidence, triageEvaluationResults } from './self-improvement/src/index.js';
 
 /**
  * OpenClaw plugin definition.
@@ -114,7 +114,17 @@ const harnessRangerPlugin = {
         storeDir: '.openclaw/evolution',
         retentionDays: 30,
         canaryPercent: 10,
-        artifactAllowlist: ['prompt_section:*', 'tool_description:*', 'skill:*']
+        artifactAllowlist: ['prompt_section:*', 'tool_description:*', 'skill:*'],
+        thresholds: {
+          minHoldoutTasks: 50,
+          minCanaryTasks: 100,
+          minOfflineImprovement: 0.05,
+          minConfidenceLowerBound: 0,
+          canaryNonInferiorityMargin: -0.02,
+          maxOperationalRegression: 0.10,
+          minCrossJudgeAgreement: 0.75,
+          maxDisputedTaskRate: 0.20
+        }
       }
     };
 
@@ -190,7 +200,16 @@ const harnessRangerPlugin = {
       toSection(antiEngagement.toPromptSection(), 'anti_engagement', 3),
       toSection(citationRules.toPromptSection(), 'citation_rules', 4),
       toSection(injectionDefense.toPromptSection(), 'injection_defense', 5),
-      toSection(negativeExamples.toPromptSection(), 'negative_examples', 6)
+      toSection(negativeExamples.toPromptSection(), 'negative_examples', 6),
+      {
+        name: 'context_preservation',
+        version: '1.0.0',
+        enabled: true,
+        order: 7,
+        tags: ['context', 'compaction', 'reliability'],
+        description: 'Preserve answer-bearing structured and temporal context',
+        content: 'When summarizing or compacting context, preserve the answer-bearing content of tables, lists, schedules, rosters, code blocks, tool results, decisions, dates, durations, quantities, and state changes. Keep row-to-value mappings explicit instead of replacing them with a meta-summary. Resolve relative dates only when the session timestamp provides a reliable anchor; otherwise mark the date as ambiguous. Retain the final version of a revised assignment and note superseded values when they remain relevant.'
+      }
     ];
     Promise.all(
       promptModuleSections.map((sec) => promptSectionManager.setSection(sec.name, sec))
@@ -661,6 +680,49 @@ const harnessRangerPlugin = {
 
       evaluateEvolutionCandidate(candidateId, metrics) {
         return evolutionManager.evaluateCandidate(candidateId, metrics);
+      },
+
+      /** Classify offline baseline/candidate outcomes without touching host state. */
+      triageEvolutionResults(results) {
+        return triageEvaluationResults(results);
+      },
+
+      /** Plan only the failed offline evaluation stages; it never runs a host or model. */
+      planEvolutionReplay(results, options = {}) {
+        return evolutionManager.planEvaluationReplay(results, options);
+      },
+
+      /** Persist a redacted, immutable output from a caller-owned offline stage runner. */
+      cacheEvolutionStage(stage, input, output) {
+        return evolutionManager.cacheEvaluationStage(stage, input, output);
+      },
+
+      getCachedEvolutionStage(stage, input) {
+        return evolutionManager.getCachedEvaluationStage(stage, input);
+      },
+
+      /** Benchmark deterministic adapter normalization, optionally recording an immutable baseline. */
+      benchmarkHostAdapter(host, eventName, payloads, options = {}) {
+        return evolutionManager.benchmarkHostAdapter(host, eventName, payloads, options);
+      },
+
+      /** Select a compact union of evidence for multiple explicit or visible needs. */
+      selectEvolutionEvidence(query, evidence, options = {}) {
+        return selectMultiEvidence(query, evidence, options);
+      },
+
+      /** Search date-tagged evidence only when a caller's query is temporal. */
+      searchTemporalEvolutionEvidence(query, evidence, options = {}) {
+        return searchTemporalEvidence(query, evidence, options);
+      },
+
+      /** Dashboard-safe provider capability matrix; registering does not enable retrieval. */
+      getEvidenceProviderDashboard() {
+        return evolutionManager.getEvidenceProviderDashboard();
+      },
+
+      registerEvidenceProvider(provider) {
+        return evolutionManager.registerEvidenceProvider(provider);
       },
 
       startEvolutionCanary(candidateId, metrics) {

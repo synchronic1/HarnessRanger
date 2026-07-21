@@ -12,7 +12,15 @@ import {
   evaluateAA,
   hostCapabilities,
   normalizeHostEvent,
-  summarizeBehaviorResults
+  EvaluationReplayCache,
+  EvidenceProviderRegistry,
+  HostLatencyBaselineStore,
+  planEvaluationReplay,
+  runHostLatencyBenchmark,
+  searchTemporalEvidence,
+  selectMultiEvidence,
+  summarizeBehaviorResults,
+  triageEvaluationResults
 } from '../src/index.js';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
@@ -36,15 +44,36 @@ function parseArgs(argv) {
   return args;
 }
 
-async function readStdin(limit = 1024 * 1024) {
+async function readHookPayload(limit = 1024 * 1024) {
   const chunks = [];
-  let length = 0;
+  let bytes = 0;
+  let retainedBytes = 0;
   for await (const chunk of process.stdin) {
-    length += chunk.length;
-    if (length > limit) throw new Error('Hook payload exceeds 1 MiB');
-    chunks.push(chunk);
+    bytes += chunk.length;
+    if (retainedBytes < limit) {
+      const retained = chunk.subarray(0, limit - retainedBytes);
+      chunks.push(retained);
+      retainedBytes += retained.length;
+    }
   }
-  return Buffer.concat(chunks).toString('utf-8');
+
+  if (bytes > limit) {
+    return {
+      error: 'hook_payload_truncated',
+      tool_response: { truncated: true, originalBytes: bytes }
+    };
+  }
+
+  const raw = Buffer.concat(chunks).toString('utf-8');
+  if (!raw.trim()) return {};
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return {
+      error: 'hook_payload_invalid_json',
+      tool_response: { invalidJson: true, originalBytes: bytes }
+    };
+  }
 }
 
 async function loadJson(filePath) {
@@ -75,8 +104,7 @@ async function main() {
 
   if (args.command === 'hook') {
     if (!args.host || !args.event) throw new Error('hook requires --host and --event');
-    const raw = await readStdin();
-    const payload = raw.trim() ? JSON.parse(raw) : {};
+    const payload = await readHookPayload();
     const normalized = normalizeHostEvent(args.host, args.event, payload);
     const logger = new EvolutionLogger({
       trajectoryDir: path.join(storeDir, 'trajectories'),
@@ -91,7 +119,7 @@ async function main() {
         if (version) normalized.payload.artifactVersions[artifactId] = version;
       }
     }
-    if (!await logger.append({ type: normalized.type, ...normalized.payload })) process.exitCode = 1;
+    await logger.append({ type: normalized.type, ...normalized.payload });
     return;
   }
 
@@ -117,8 +145,7 @@ async function main() {
   if (args.command === 'resolve' || args.command === 'activate-hook') {
     let payload = {};
     if (args.command === 'activate-hook') {
-      const raw = await readStdin();
-      payload = raw.trim() ? JSON.parse(raw) : {};
+      payload = await readHookPayload();
     }
     const host = args.host;
     const sessionId = args.session ?? payload.session_id ?? payload.sessionId;
@@ -218,6 +245,96 @@ async function main() {
     }
     print(output);
     if (args.command === 'aa' && !output.passed) process.exitCode = 2;
+    return;
+  }
+
+  if (args.command === 'triage') {
+    if (!args.results) throw new Error('triage requires --results');
+    const results = await loadJson(path.resolve(workspace, args.results));
+    const output = triageEvaluationResults(results);
+    if (args.output) {
+      await fs.writeFile(path.resolve(workspace, args.output), JSON.stringify(output, null, 2), 'utf-8');
+    }
+    print(output);
+    return;
+  }
+
+  if (args.command === 'replay') {
+    if (!args.results) throw new Error('replay requires --results');
+    const results = await loadJson(path.resolve(workspace, args.results));
+    const output = planEvaluationReplay(results, { stage: args.stage });
+    if (args.output) {
+      await fs.writeFile(path.resolve(workspace, args.output), JSON.stringify(output, null, 2), 'utf-8');
+    }
+    print(output);
+    return;
+  }
+
+  if (args.command === 'cache-stage') {
+    if (!args.stage || !args.input || !args.result) {
+      throw new Error('cache-stage requires --stage, --input, and --result');
+    }
+    const cache = new EvaluationReplayCache({ rootDir: path.join(storeDir, 'evaluation-cache') });
+    const input = await loadJson(path.resolve(workspace, args.input));
+    const output = await loadJson(path.resolve(workspace, args.result));
+    print(await cache.put(args.stage, input, output));
+    return;
+  }
+
+  if (args.command === 'cache-get') {
+    if (!args.stage || !args.input) throw new Error('cache-get requires --stage and --input');
+    const cache = new EvaluationReplayCache({ rootDir: path.join(storeDir, 'evaluation-cache') });
+    const input = await loadJson(path.resolve(workspace, args.input));
+    print({ hit: await cache.get(args.stage, input) });
+    return;
+  }
+
+  if (args.command === 'benchmark') {
+    if (!args.host || !args.event || !args.fixtures) {
+      throw new Error('benchmark requires --host, --event, and --fixtures');
+    }
+    const payloads = await loadJson(path.resolve(workspace, args.fixtures));
+    const result = runHostLatencyBenchmark(args.host, args.event, payloads, {
+      iterations: args.iterations == null ? undefined : Number(args.iterations),
+      warmupIterations: args.warmupIterations == null ? undefined : Number(args.warmupIterations)
+    });
+    const output = args.record === true
+      ? await new HostLatencyBaselineStore({ rootDir: path.join(storeDir, 'latency-baselines') }).put(result)
+      : result;
+    if (args.output) {
+      await fs.writeFile(path.resolve(workspace, args.output), JSON.stringify(output, null, 2), 'utf-8');
+    }
+    print(output);
+    return;
+  }
+
+  if (args.command === 'select-evidence') {
+    if (!args.input) throw new Error('select-evidence requires --input');
+    const input = await loadJson(path.resolve(workspace, args.input));
+    const output = selectMultiEvidence(input.query, input.evidence, {
+      ...input.options,
+      evidenceNeeds: input.evidenceNeeds
+    });
+    if (args.output) {
+      await fs.writeFile(path.resolve(workspace, args.output), JSON.stringify(output, null, 2), 'utf-8');
+    }
+    print(output);
+    return;
+  }
+
+  if (args.command === 'temporal-search') {
+    if (!args.input) throw new Error('temporal-search requires --input');
+    const input = await loadJson(path.resolve(workspace, args.input));
+    const output = searchTemporalEvidence(input.query, input.evidence, input.options);
+    if (args.output) {
+      await fs.writeFile(path.resolve(workspace, args.output), JSON.stringify(output, null, 2), 'utf-8');
+    }
+    print(output);
+    return;
+  }
+
+  if (args.command === 'evidence-providers') {
+    print(new EvidenceProviderRegistry().getDashboardSnapshot());
     return;
   }
 

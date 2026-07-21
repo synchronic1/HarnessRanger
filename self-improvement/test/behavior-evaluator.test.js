@@ -34,4 +34,28 @@ describe('behavior evaluator', () => {
       adapterConformant: true
     }).passed, true);
   });
+
+  it('includes candidate judge-agreement diagnostics when verdicts are available', () => {
+    const baseline = Array.from({ length: 50 }, () => outcome(true));
+    const candidate = Array.from({ length: 50 }, (_, index) => outcome(true, {
+      expected: 'approved change',
+      preparedEvidence: ['approved change'],
+      selectedEvidence: ['approved change'],
+      judgments: [
+        { judgeId: `a-${index}`, family: 'alpha', verdict: true },
+        { judgeId: `b-${index}`, family: 'beta', verdict: true }
+      ]
+    }));
+    const summary = summarizeBehaviorResults({
+      baseline,
+      candidate,
+      testsPassed: true,
+      structureValid: true,
+      semanticPurposePreserved: true,
+      adapterConformant: true
+    });
+    assert.strictEqual(summary.judgedTaskCount, 50);
+    assert.strictEqual(summary.crossJudgeAgreement, 1);
+    assert.strictEqual(summary.disputedTaskRate, 0);
+  });
 });

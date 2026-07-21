@@ -41,6 +41,14 @@ describe('PromptSectionManager', () => {
     });
   });
 
+  it('provides a default context-preservation section after initialization', async () => {
+    const initialized = new PromptSectionManager({ sectionDir: tmpDir });
+    await initialized.init();
+    const section = initialized.getSection('context_preservation');
+    assert.ok(section);
+    assert.ok(section.content.includes('row-to-value mappings'));
+  });
+
   describe('setSection / getSection', () => {
     it('should set and retrieve a section', async () => {
       await psm.setSection('test_section', { content: 'Test content', priority: 10, tags: [] });

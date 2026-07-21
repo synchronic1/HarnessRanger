@@ -14,7 +14,7 @@ describe('SessionManager', () => {
       maxContextTurns: 3,
       maxBudgetTokens: 100,
       compactAfterTurns: 4,
-      sessionDir: '.test-sessions',
+      sessionDir: '.test-sessions'
     });
   });
 
@@ -315,6 +315,31 @@ describe('SessionManager', () => {
     it('should handle invalid sessionId gracefully', async () => {
       await manager.compactSession('');
       assert.ok(true, 'Invalid sessionId handled without throw');
+    });
+
+    it('should preserve bounded structured rows and ISO dates in fallback summaries', async () => {
+      const preservingManager = new SessionManager({ maxBudgetTokens: 1000, compactAfterTurns: 1 });
+      const session = preservingManager.getSession('compact-structured');
+      session.messages.push({
+        role: 'assistant',
+        content: 'The final rotation is ready.\n| Agent | Sunday |\n| --- | --- |\n| Admon | 8am-4pm |\nDeadline: 2026-07-21'
+      });
+      session.messages.push({ role: 'user', content: 'Continue with the final rotation.' });
+      const result = await preservingManager.compactSession('compact-structured');
+      assert.strictEqual(result.level, 2);
+      const summary = session.summaryCache.summary;
+      assert.ok(summary.includes('Admon | 8am-4pm'));
+      assert.ok(summary.includes('2026-07-21'));
+    });
+
+    it('should retain bounded serializable object content instead of a placeholder', async () => {
+      const preservingManager = new SessionManager({ maxBudgetTokens: 1000, compactAfterTurns: 1 });
+      const session = preservingManager.getSession('compact-object-summary');
+      session.messages.push({ role: 'tool', content: { owner: 'Admon', shift: 'Sunday' } });
+      session.messages.push({ role: 'user', content: 'Use the tool result.' });
+      const result = await preservingManager.compactSession('compact-object-summary');
+      assert.strictEqual(result.level, 2);
+      assert.ok(session.summaryCache.summary.includes('"shift":"Sunday"'));
     });
   });
 
