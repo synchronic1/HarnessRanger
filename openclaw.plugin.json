@@ -41,17 +41,36 @@
       },
       "rateLimit": {
         "type": "object",
-        "default": { "enabled": true, "defaultMaxRequests": 60, "defaultWindowMs": 60000 },
+        "default": {
+          "enabled": true,
+          "defaultMaxRequests": 60,
+          "defaultWindowMs": 60000
+        },
         "description": "Rate limiting configuration"
       },
       "commandSafety": {
         "type": "object",
-        "default": { "blockedCommands": ["rm", "mv", "cp", "chmod", "chown", "dd", "mkfs", "shutdown", "reboot"] },
+        "default": {
+          "blockedCommands": [
+            "rm",
+            "mv",
+            "cp",
+            "chmod",
+            "chown",
+            "dd",
+            "mkfs",
+            "shutdown",
+            "reboot"
+          ]
+        },
         "description": "Command safety configuration"
       },
       "subagent": {
         "type": "object",
-        "default": { "maxSubagents": 8, "worktreeIsolation": false },
+        "default": {
+          "maxSubagents": 8,
+          "worktreeIsolation": false
+        },
         "description": "Subagent manager configuration"
       },
       "selfImprovement": {
@@ -63,43 +82,164 @@
           "storeDir": ".openclaw/evolution",
           "retentionDays": 30,
           "canaryPercent": 10,
-          "artifactAllowlist": ["prompt_section:*", "tool_description:*", "skill:*"]
+          "artifactAllowlist": [
+            "prompt_section:*",
+            "tool_description:*",
+            "skill:*"
+          ]
         },
         "properties": {
-          "enabled": { "type": "boolean", "default": false },
-          "mode": { "type": "string", "enum": ["observe", "evaluate", "auto-canary"], "default": "observe" },
-          "storeDir": { "type": "string", "default": ".openclaw/evolution" },
-          "retentionDays": { "type": "integer", "minimum": 1, "default": 30 },
-          "canaryPercent": { "type": "integer", "minimum": 1, "maximum": 50, "default": 10 },
+          "enabled": {
+            "type": "boolean",
+            "default": false
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "observe",
+              "evaluate",
+              "auto-canary"
+            ],
+            "default": "observe"
+          },
+          "storeDir": {
+            "type": "string",
+            "default": ".openclaw/evolution"
+          },
+          "retentionDays": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 30
+          },
+          "canaryPercent": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 10
+          },
           "artifactAllowlist": {
             "type": "array",
-            "items": { "type": "string", "minLength": 1 },
-            "default": ["prompt_section:*", "tool_description:*", "skill:*"]
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "default": [
+              "prompt_section:*",
+              "tool_description:*",
+              "skill:*"
+            ]
           },
           "redaction": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "maxStringLength": { "type": "number", "minimum": 50, "maximum": 2000, "default": 500 },
-              "maxDepth": { "type": "number", "minimum": 1, "maximum": 8, "default": 4 }
+              "maxStringLength": {
+                "type": "number",
+                "minimum": 50,
+                "maximum": 2000,
+                "default": 500
+              },
+              "maxDepth": {
+                "type": "number",
+                "minimum": 1,
+                "maximum": 8,
+                "default": 4
+              }
             }
           },
           "thresholds": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "minHoldoutTasks": { "type": "number", "minimum": 10, "default": 50 },
-              "minCanaryTasks": { "type": "number", "minimum": 20, "default": 100 },
-              "minOfflineImprovement": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.05 },
-              "minConfidenceLowerBound": { "type": "number", "minimum": -1, "maximum": 1, "default": 0 },
-              "canaryNonInferiorityMargin": { "type": "number", "minimum": -1, "maximum": 0, "default": -0.02 },
-              "maxOperationalRegression": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.1 },
-              "minCrossJudgeAgreement": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.75 },
-              "maxDisputedTaskRate": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.2 }
+              "minHoldoutTasks": {
+                "type": "number",
+                "minimum": 10,
+                "default": 50
+              },
+              "minCanaryTasks": {
+                "type": "number",
+                "minimum": 20,
+                "default": 100
+              },
+              "minOfflineImprovement": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "default": 0.05
+              },
+              "minConfidenceLowerBound": {
+                "type": "number",
+                "minimum": -1,
+                "maximum": 1,
+                "default": 0
+              },
+              "canaryNonInferiorityMargin": {
+                "type": "number",
+                "minimum": -1,
+                "maximum": 0,
+                "default": -0.02
+              },
+              "maxOperationalRegression": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "default": 0.1
+              },
+              "minCrossJudgeAgreement": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "default": 0.75
+              },
+              "maxDisputedTaskRate": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "default": 0.2
+              }
             }
           }
         },
         "description": "Evidence-gated, redacted artifact evolution configuration"
+      },
+      "heurchain": {
+        "type": "object",
+        "default": {
+          "enabled": false
+        },
+        "description": "HeurChain memory-broker bridge: spills compacted context and incidents to durable memory, exposes heurchain_store/heurchain_search tools",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "default": false
+          },
+          "brokerUrl": {
+            "type": "string",
+            "default": "http://192.168.1.203:3012",
+            "description": "HeurChain memory-broker base URL"
+          },
+          "agentName": {
+            "type": "string",
+            "default": "openclaw",
+            "description": "Agent identity used for memory namespacing"
+          },
+          "apiKey": {
+            "type": "string",
+            "description": "Optional X-HeurChain-API-Key (hosted broker only)"
+          },
+          "tenant": {
+            "type": "string",
+            "description": "Optional X-HeurChain-Tenant (hosted broker only)"
+          },
+          "timeoutMs": {
+            "type": "number",
+            "default": 4000
+          },
+          "maxSpillChars": {
+            "type": "number",
+            "default": 200000
+          }
+        }
       }
     }
   },
@@ -136,6 +276,11 @@
     "selfImprovement": {
       "label": "Self Improvement",
       "help": "Disabled by default; enables redacted observation, evaluation, or canary promotion",
+      "advanced": true
+    },
+    "heurchain": {
+      "label": "HeurChain Bridge",
+      "help": "Durable memory integration: compaction spill, incident mirror, and memory tools via the HeurChain broker",
       "advanced": true
     }
   }

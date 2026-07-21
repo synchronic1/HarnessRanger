@@ -63,6 +63,7 @@ import { PromptBudgetAnalyzer } from './src/prompt-budget.js';
 import { UnknownUnknownsFramework } from './src/unknown-unknowns.js';
 import { SemanticMatcher, LocalEmbeddingProvider, integrateWithToolRegistry } from './src/embedding-matcher.js';
 import { Logger, MetricsCollector, HealthChecker, createDefaultMetrics } from './src/observability.js';
+import { HeurChainBridge } from './src/heurchain-bridge.js';
 import { LifecycleManager, createToolRegistryAdapter, createPermissionContextAdapter, createSessionManagerAdapter, createStreamingResponseHandlerAdapter } from './src/lifecycle.js';
 import { EvolutionManager, collector, searchTemporalEvidence, selectMultiEvidence, triageEvaluationResults } from './self-improvement/src/index.js';
 
@@ -125,17 +126,26 @@ const harnessRangerPlugin = {
           minCrossJudgeAgreement: 0.75,
           maxDisputedTaskRate: 0.20
         }
-      }
+      },
+      heurchain: pluginConfig.heurchain ?? { enabled: false },
     };
 
     // -----------------------------------------------------------------------
     // Instantiate all subsystems
     // -----------------------------------------------------------------------
 
+    // HeurChain bridge (constructed first: SessionManager's onCompact
+    // callback spills evicted context to it). Disabled by default; all
+    // methods no-op when disabled.
+    const heurchainBridge = new HeurChainBridge(config.heurchain);
+
     // Core (existing)
     const toolRegistry = new EnhancedToolRegistry(config);
     const permissionContext = new PermissionContext(config);
-    const sessionManager = new SessionManager(config);
+    const sessionManager = new SessionManager({
+      ...config,
+      onCompact: (info) => heurchainBridge.recordCompactionSpill(info),
+    });
     const streamingHandler = new StreamingResponseHandler();
 
     // Protocol
@@ -248,6 +258,47 @@ const harnessRangerPlugin = {
       const active = subagentManager.listActive().length;
       return { status: 'healthy', message: `${active} active subagents` };
     });
+    healthChecker.registerCheck('heurchain', async () => {
+      if (!heurchainBridge.isEnabled()) {
+        return { status: 'healthy', message: 'HeurChain bridge disabled' };
+      }
+      const health = await heurchainBridge.health();
+      if (!health) {
+        return { status: 'degraded', message: `Broker unreachable: ${heurchainBridge.metrics.lastError ?? 'unknown'}` };
+      }
+      return { status: 'healthy', message: `Broker ok (${heurchainBridge.metrics.stores} stores, ${heurchainBridge.metrics.storeFailures} failures)` };
+    });
+
+    // -------------------------------------------------------------------
+    // When the bridge is enabled, expose broker memory as first-class,
+    // semantically discoverable tools for agents without an MCP surface.
+    // -------------------------------------------------------------------
+    if (heurchainBridge.isEnabled()) {
+      toolRegistry.registerTool(
+        'heurchain_store',
+        async (params) => heurchainBridge.agentStore({
+          key: params.key,
+          content: params.content,
+          tags: params.tags ?? [],
+          sessionId: params.sessionId ?? null,
+          persist: params.persist ?? true,
+        }),
+        {
+          name: 'heurchain_store',
+          description: 'Persist a durable memory (fact, decision, finding, procedure) to the HeurChain memory broker so it survives context compaction and session restarts',
+          category: 'memory',
+        },
+      );
+      toolRegistry.registerTool(
+        'heurchain_search',
+        async (params) => heurchainBridge.search(params.query, { limit: params.limit ?? 5 }),
+        {
+          name: 'heurchain_search',
+          description: 'Search the HeurChain memory broker for previously stored memories, session spills, incidents, and knowledge across all agents',
+          category: 'memory',
+        },
+      );
+    }
 
     api.logger.info(
       '[harness-ranger] Initialized v0.5.0 ' +
@@ -400,6 +451,15 @@ const harnessRangerPlugin = {
           } catch (incidentErr) {
             // Never let incident logging break the hook
           }
+
+          // Mirror the incident to HeurChain so postmortems survive
+          // restarts and are searchable across agents. Fail-open, async.
+          heurchainBridge.recordIncident({
+            type: 'tool_error',
+            toolName,
+            error: typeof result.error === 'string' ? result.error : JSON.stringify(result.error),
+            sessionId: ctx?.sessionId ?? ctx?.threadId ?? 'unknown',
+          }).catch(() => {});
         }
       } catch (err) {
         api.logger.warn(
@@ -622,6 +682,16 @@ const harnessRangerPlugin = {
             totalFailures: silentFailureDetector.getMetrics ? silentFailureDetector.getMetrics().totalFailures : 0
           }
         };
+      },
+
+      /** Get the HeurChain bridge (compaction spill, incident mirror, memory tools) */
+      getHeurChainBridge() {
+        return heurchainBridge;
+      },
+
+      /** Push current plugin metrics to HeurChain working memory */
+      async pushMetricsToHeurChain() {
+        return heurchainBridge.pushMetricsSnapshot(this.getStatus().metrics);
       },
 
       /** Get the incident log for postmortem-driven prompt updates */

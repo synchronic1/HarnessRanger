@@ -344,12 +344,36 @@ export class SessionManager {
       return null;
     }
 
+    // Snapshot messages before compaction so the onCompact callback can
+    // report exactly what was evicted (for spill-to-memory integrations).
+    const beforeMessages = session.messages.slice();
+
     try {
       const result = await this._runCompactionLadder(session, summarizer);
 
       const metrics = this.metrics.get(sessionId);
       if (metrics) {
         metrics.compactionCount++;
+      }
+
+      // Notify listener (e.g. HeurChain bridge) with the evicted originals.
+      // Fail-open: a listener error must never break compaction.
+      if (typeof this.config.onCompact === 'function' && result.messagesSummarized > 0) {
+        try {
+          const evictedMessages = beforeMessages.slice(0, result.messagesSummarized);
+          const maybePromise = this.config.onCompact({
+            sessionId,
+            level: result.level,
+            summary: session.summaryCache?.summary ?? null,
+            evictedMessages,
+            messagesKept: result.messagesKept
+          });
+          if (maybePromise && typeof maybePromise.catch === 'function') {
+            maybePromise.catch(() => {});
+          }
+        } catch {
+          // Listener errors are intentionally swallowed
+        }
       }
 
       console.log(

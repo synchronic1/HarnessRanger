@@ -113,6 +113,12 @@ describe('plugin registration (index.js)', () => {
     assert.strictEqual(dashboard.summary.ready, 0);
     assert.strictEqual(JSON.stringify(dashboard).includes('handlers'), false);
   });
+
+  it('exposes a disabled-by-default HeurChain bridge', () => {
+    const bridge = svc.getHeurChainBridge();
+    assert.ok(bridge, 'bridge getter exists');
+    assert.strictEqual(bridge.isEnabled(), false, 'disabled unless configured');
+  });
 });
 
 describe('config normalization (permission-context)', () => {

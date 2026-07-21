@@ -53,6 +53,18 @@ Runs on push/PR touching `src/`, `index.js`, `package.json`: security audit (npm
 
 A large fraction of `src/` is instantiated in `index.js` but never reachable at runtime — no hook calls it and no service method exposes the functional path. Before building on any subsystem, verify it is actually wired: as of the 2026-07-20 review (`072026_code_review.md`), semantic matching, session compaction, the subagent depth/count caps, lifecycle shutdown, observability metrics, and the injection-defense/citation/anti-engagement/negative-examples/incident-log/unknown-unknowns modules were all dead or non-functional despite appearing in `getStatus()` and the file banner. Two test files (`prompt-section-manager.test.js`, `protocol-adapter.test.js`) are unfailable stubs; 16/23 modules have no tests. Don't trust "217 passing" as coverage.
 
+## HeurChain bridge (src/heurchain-bridge.js)
+
+Optional integration with the HeurChain memory broker (CT 203, `192.168.1.203:3012`).
+Disabled by default; enable via plugin config `heurchain: { enabled: true, agentName: "<agent>" }`.
+When enabled: session compaction spills evicted messages verbatim to `session:spill:*` keys
+(via SessionManager's `onCompact` callback), tool-error incidents mirror to `doc:incident:*`,
+and `heurchain_store`/`heurchain_search` register as semantic tools. All paths fail open —
+a broker outage never affects tool execution or compaction. Broker quirks the bridge guards
+against: valid tiers are only `working|longterm|both|auto` (unknown tiers are accepted but
+written nowhere — the bridge validates locally and treats `wrote_to: []` as failure). The
+hosted heurchain.com broker does not persist text; target the local broker.
+
 ## Docs worth reading before structural changes
 
 - `OPENCLAW_COMPATIBILITY.md` — plugin API versioning history and why the factory/object export shape is what it is
