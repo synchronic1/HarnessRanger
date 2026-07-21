@@ -938,3 +938,53 @@ Host-Specific Differences
 ├───────────────────┼───────────────────────────┼────────────────────────────┼──────────────────────┼───────────────────────────┤
 │ Integration type  │ Hook commands             │ Hook commands              │ Native plugin        │ Python callbacks          │
 └───────────────────┴───────────────────────────┴────────────────────────────┴──────────────────────┴───────────────────────────┘
+
+
+There's a genuinely strong fit, and it's clearest if you frame it as: **HeurChain is the hub (durable memory, search, cross-agent state), and HarnessRanger becomes its edge agent inside every OpenClaw harness** — the per-node sensor and enforcement layer that feeds the hub structured signals and applies hub-derived policy at the hook level. HarnessRanger sits exactly where the interesting events happen (`before_tool_call`/`after_tool_call`, compaction, incidents), which is the vantage point HeurChain currently lacks — today it only gets what an agent voluntarily remembers to write. Ranked by value:
+
+**1. Compaction spill → memory broker (the killer intersection).** Your global CLAUDE.md already mandates pre-compaction memory export as a best-effort *prompt policy* — HarnessRanger can make it a *mechanical guarantee* for the OpenClaw fleet. `SessionManager.compactSession()` knows precisely which messages are about to be folded into a summary and when; a hook there POSTs the summarized-away content to the broker on CT 203 (`:3012`) as `session-spill/<date>-<agent>-<seq>` before it's discarded. That converts "context silently lost to compaction" from a prompt-engineering hope into a code path, for CaClaw, ClawBaby, and VM 403 simultaneously. One caveat from your own notes: the hosted heurchain.com broker doesn't persist text (`/store` → score-only `/search`), so this targets the local broker, not Hetzner.
+
+**2. Incident log → fleet-wide postmortem memory.** `IncidentLog` is currently in-memory and dies with the process, but it already has the right loop: incidents → `toPromptSection()` → prompt updates. Backing it with HeurChain makes that loop durable and *cross-agent*: a tool failure CaClaw hits tonight becomes a prompt-section warning ClawBaby composes tomorrow. That's the closest thing to fleet learning you can get without touching a model.
+
+**3. Observability → the CT 203 monitoring stack.** As of today HarnessRanger emits real metrics (`tool_calls_total`, permission blocks, compactions) and health checks. Exporting those to Prometheus on CT 203 puts harness internals on the same Grafana pane as Ceph and Proxmox — and gives DashboardClaw a far richer per-agent endpoint than the raw gateway WebSocket handshake it scrapes now (which protocol bumps keep breaking).
+
+**4. Evolution trajectories and promotion records.** The `self-improvement/` scaffold (and the harness-evolve canary/promote/rollback flow) needs a durable, queryable store for trajectories, outcome signals, and artifact version history. HeurChain is the natural tenant — and pooling trajectories from all three OpenClaw nodes gives GEPA meaningfully larger eval datasets than any single agent produces.
+
+**5. Prompt-section distribution.** `PromptSectionManager` persists versioned sections to local disk per host. Syncing through HeurChain means an evolved or hand-edited section promotes once and propagates fleet-wide, with version history landing in the Ori vault instead of scattered `.md` files on three VMs.
+
+**6. Tool-izing HeurChain inside OpenClaw.** The reverse direction: HarnessRanger's registry can expose `heurchain_store`/`heurchain_search` as first-class, semantically discoverable tools to OpenClaw agents that have no MCP surface — making the harness the access layer that puts memory operations in front of every agent, not just Claude Code sessions.
+
+Architecturally, all six reduce to **one new module** — a `heurchain-bridge.js` service (broker URL, tenant, `agent_id` in plugin config, fail-open like the existing hooks) that subscribes to compaction, incident, and metric events and speaks the broker's REST contract. Items 1–3 are each a day-ish of work now that the event sources actually fire; I'd start with the compaction spill since it directly discharges a policy you've already written down. Given today's lesson, the one rule I'd carry in: verify the broker's actual endpoint contracts against `/opt/heurchain/` before writing the client — not from memory.
+
+Building this to deployable completion means: verify the real broker contract first, design the module against verified endpoints, test hermetically, verify live end-to-end, and commit with documentation. Starting with the broker contract — probing the CT 203 broker directly rather than trusting memory:
+
+Stored "success" but `wrote_to: []` is suspicious and `/get` misses. Investigating tier semantics:
+
+Now the `onCompact` event surface in session-manager and the index.js wiring:
+
+Let me verify the compaction result fields I'm relying on (especially whether Tier 3 slice reports evicted counts):
+
+Tier 3 reports `messagesSummarized: removedCount` and the summary cache field checks out — the callback wiring is correct for all three tiers. Now `index.js`:
+
+Now the health check, service getter, and memory tools registration:
+
+Now the manifest schema (checking whether the other agent already extended it):
+
+`additionalProperties: false` means the manifest **must** declare `heurchain` or operators can't configure it. Adding it:
+
+824/824 — the whole suite (including the other agent's evolution suites) is green with my changes. Now the live run against the real broker:
+
+Done — built, tested, live-verified, and committed as `1c3ca6b`. Here's the accountability trail:
+
+**Contract verification before code** (the lesson from this session applied): probed the broker at `192.168.1.203:3012`, pulled its OpenAPI spec, read `main.py` on CT 203, and ran live round-trips. That surfaced a critical quirk no doc mentions: the broker **silently accepts unknown tiers and writes to zero backends** (`wrote_to: []` with HTTP success) — my first test write with `tier: "session"` vanished exactly that way. Valid tiers are only `working|longterm|both|auto`, with `auto` resolved by key prefix. The local broker persists full text (the hosted one doesn't) and has no auth.
+
+**What was built** ([src/heurchain-bridge.js](Documents/DevProjects/harness-ranger/src/heurchain-bridge.js) + wiring):
+- **Compaction spill** — `SessionManager` gained an `onCompact` callback that fires with the *verbatim evicted messages*; the bridge persists them to `session:spill:*` before they're gone. Your pre-compaction export policy, now enforced in code for every OpenClaw agent.
+- **Incident mirror** to `doc:incident:*`, **`heurchain_store`/`heurchain_search`** as semantic tools when enabled, **metrics snapshots** to working memory, and a **broker health check**.
+- Guards for the silent-drop quirk (local tier validation; empty `wrote_to` = failure), fail-open everywhere (a broker outage can never stall a hook), disabled by default, declared in the manifest schema (required — `additionalProperties: false`).
+
+**Testing**: 15 hermetic tests against a mock broker replicating the real contract *including the silent-drop quirk* — fail-open on HTTP 500 and timeout, tier rejection, spill truncation, hosted-auth headers, and the `onCompact` integration including a throwing listener. Then a **live end-to-end run against CT 203**: spill stored → retrieved by key → found via search, incident persisted, metrics landed in working tier. Full suite **825/825** (the other agent's 6 evolution commits landed mid-build; my work rebases cleanly on their HEAD and I extended the registration test they'd built on).
+
+**To deploy** on CaClaw/ClawBaby: set plugin config `heurchain: { "enabled": true, "agentName": "caclaw" }` — everything else defaults correctly for the LAN broker.
+
+Two loose ends: `master` is now 9 commits ahead of GitHub (my 3 + the other agent's 6) — still holding the push per your rule, one word and it all goes. And an untracked `tmp/` with PDF page renders (`heurchain-paper`) appeared from the other session — not mine, so I left it alone.
