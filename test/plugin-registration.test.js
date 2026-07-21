@@ -168,6 +168,10 @@ describe('self-improvement artifact integration', () => {
         service.getEvolutionStatus().mode,
         'auto-canary'
       );
+      const judge = service.getJudgeDashboard();
+      assert.strictEqual(judge.feature, 'llm_judge');
+      assert.strictEqual(judge.selected.enabled, false);
+      assert.strictEqual(judge.worker.runnable, false);
     } finally {
       await fs.rm(tmpDir, { recursive: true, force: true });
     }

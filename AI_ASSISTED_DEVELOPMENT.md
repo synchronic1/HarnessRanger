@@ -30,6 +30,7 @@ During the July 21 continuation, GPT-5.6 through Codex materially contributed to
 - **Multi-evidence selection:** selects a bounded union of complementary evidence and reports uncovered needs instead of relying on a single top-ranked item.
 - **Temporal event lookup:** routes only temporal questions or explicit date ranges through an ISO-date-tagged event index; ordinary requests retain the host's normal retrieval policy.
 - **EvidenceProvider registry scaffold:** exposes a dashboard-safe readiness and capability contract for OpenClaw, Claude, Codex, and Hermes. All providers begin as `planned`; registration alone cannot alter a request or retrieval path. A dashboard can consume the service snapshot or `harness-evolve evidence-providers` output when a frontend is added.
+- **Offline LLM JudgeProvider:** adds default-off CPU, CUDA, and external judge profiles; a dependency-free `llama.cpp` launcher; schema-constrained local verdict execution; redacted immutable replay caching; dashboard-safe worker state; and explicit health checks. The judge remains outside hooks and cannot independently promote a candidate.
 - **Service, CLI, documentation, and tests:** exposes the capabilities through the optional HarnessRanger service and evolution CLI, documents operating constraints, and adds focused regression coverage.
 
 The EvidenceProvider registry is future-facing scaffolding, not a claim that the four host integrations already implement evidence selection. Its current purpose is to make integration state visible without introducing hidden runtime behavior.

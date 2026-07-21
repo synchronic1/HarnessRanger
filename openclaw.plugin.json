@@ -86,7 +86,18 @@
             "prompt_section:*",
             "tool_description:*",
             "skill:*"
-          ]
+          ],
+          "judge": {
+            "enabled": false,
+            "backend": "local-cpu",
+            "mode": "screening",
+            "profile": "qwen3-4b-q4-k-m",
+            "endpoint": "http://127.0.0.1:8081/v1",
+            "timeoutMs": 30000,
+            "maxContextTokens": 4096,
+            "maxParallel": 1,
+            "requireIndependentConfirmation": true
+          }
         },
         "properties": {
           "enabled": {
@@ -197,6 +208,34 @@
                 "maximum": 1,
                 "default": 0.2
               }
+            }
+          },
+          "judge": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Optional offline LLM judge. It is never invoked from live hooks.",
+            "properties": {
+              "enabled": { "type": "boolean", "default": false },
+              "backend": {
+                "type": "string",
+                "enum": ["local-cpu", "local-cuda", "external"],
+                "default": "local-cpu"
+              },
+              "mode": {
+                "type": "string",
+                "enum": ["screening", "promotion"],
+                "default": "screening"
+              },
+              "profile": {
+                "type": "string",
+                "enum": ["qwen3-4b-q4-k-m", "phi-4-mini-q4-k-m"],
+                "default": "qwen3-4b-q4-k-m"
+              },
+              "endpoint": { "type": "string", "default": "http://127.0.0.1:8081/v1" },
+              "timeoutMs": { "type": "integer", "minimum": 1000, "maximum": 300000, "default": 30000 },
+              "maxContextTokens": { "type": "integer", "minimum": 256, "maximum": 32768, "default": 4096 },
+              "maxParallel": { "type": "integer", "minimum": 1, "maximum": 8, "default": 1 },
+              "requireIndependentConfirmation": { "type": "boolean", "default": true }
             }
           }
         },

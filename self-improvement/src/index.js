@@ -20,6 +20,9 @@ export { measureEvidenceCoverage, summarizeJudgments, triageEvaluationRecord, su
 export { EvaluationReplayCache, planEvaluationReplay } from './evaluation-replay.js';
 export { HostLatencyBaselineStore, runHostLatencyBenchmark } from './host-latency-benchmark.js';
 export { EvidenceProviderRegistry } from './evidence-provider-registry.js';
+export { JUDGE_PROFILES, checkJudgeHealth, getJudgeDashboard, normalizeJudgeConfig } from './llm-judge.js';
+export { buildLocalJudgeLaunchCommand } from './local-judge-launcher.js';
+export { JudgeProvider, JUDGE_VERDICT_SCHEMA } from './judge-provider.js';
 export { decomposeEvidenceNeeds, selectMultiEvidence } from './multi-evidence-selector.js';
 export { extractIsoDates, parseTemporalQuery, TemporalEventIndex, searchTemporalEvidence } from './temporal-event-index.js';
 export { validateCandidateContent } from './candidate-validator.js';

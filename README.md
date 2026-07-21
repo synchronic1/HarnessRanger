@@ -258,6 +258,9 @@ GitHub Actions workflows included:
 - `searchTemporalEvolutionEvidence(query, evidence, options?)` - Search date-tagged evidence only when temporal routing applies
 - `getEvidenceProviderDashboard()` - Dashboard-safe readiness matrix for the four future host providers
 - `registerEvidenceProvider(provider)` - Register explicit future-stage handlers without enabling retrieval
+- `getJudgeDashboard()` - Dashboard-safe offline judge configuration, model profiles, and worker readiness
+- `checkJudgeHealth()` - Explicitly health-check the offline judge worker; never runs in a hook
+- `runJudgeEvaluation(input)` - Explicitly run and cache one bounded, redacted offline judge case
 - `startEvolutionCanary(version, metrics)` - Start a passing fresh-session canary
 - `promoteEvolutionCanary(host, artifactId, metrics)` - Promote after live evidence passes
 - `rollbackEvolution(host, artifactId, version?)` - Restore a prior stable version

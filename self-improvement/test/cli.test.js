@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import { spawn, spawnSync } from 'child_process';
 import fs from 'fs/promises';
+import http from 'node:http';
 import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -38,6 +39,35 @@ function runCli(workspace, args) {
     child.on('error', reject);
     child.on('close', (code) => code === 0 ? resolve(JSON.parse(stdout)) : reject(new Error(stderr)));
   });
+}
+
+async function startMockJudge(onRequest) {
+  const server = http.createServer((request, response) => {
+    const chunks = [];
+    request.on('data', (chunk) => chunks.push(chunk));
+    request.on('end', () => {
+      onRequest(request, Buffer.concat(chunks).toString('utf-8'));
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end(JSON.stringify({
+        choices: [{
+          message: {
+            content: JSON.stringify({
+              verdict: 'pass',
+              confidence: 0.95,
+              failureTags: [],
+              evidenceIds: ['schedule']
+            })
+          }
+        }]
+      }));
+    });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  return {
+    endpoint: `http://127.0.0.1:${address.port}/v1`,
+    close: () => new Promise((resolve) => server.close(resolve))
+  };
 }
 
 describe('harness-evolve CLI', () => {
@@ -211,6 +241,53 @@ describe('harness-evolve CLI', () => {
         'openclaw', 'claude', 'codex', 'hermes'
       ]);
     } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('prints offline judge profiles without starting a model worker', async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'harness-evolve-judge-'));
+    try {
+      const output = await runCli(tmpDir, ['judge-profiles']);
+      assert.strictEqual(output.feature, 'llm_judge');
+      assert.strictEqual(output.activation, 'offline_only');
+      assert.strictEqual(output.profiles[0].id, 'qwen3-4b-q4-k-m');
+      assert.strictEqual(output.worker.runnable, false);
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('runs one cached, redacted offline judge case through a local OpenAI-compatible worker', async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'harness-evolve-judge-run-'));
+    let calls = 0;
+    let requestBody = '';
+    const worker = await startMockJudge((request, body) => {
+      calls += 1;
+      assert.strictEqual(request.url, '/v1/chat/completions');
+      requestBody = body;
+    });
+    try {
+      const inputPath = path.join(tmpDir, 'judge-case.json');
+      await fs.writeFile(inputPath, JSON.stringify({
+        rubric: 'State the Sunday assignee.',
+        expected: 'Admon',
+        answer: 'Admon is assigned to Sunday.',
+        selectedEvidence: [{
+          id: 'schedule',
+          text: 'Admon has the Sunday shift. Bearer private-judge-token. C:\\Users\\person\\schedule.md'
+        }]
+      }), 'utf-8');
+      const first = await runCli(tmpDir, ['judge', '--input', inputPath, '--endpoint', worker.endpoint]);
+      const second = await runCli(tmpDir, ['judge', '--input', inputPath, '--endpoint', worker.endpoint]);
+      assert.strictEqual(first.cacheHit, false);
+      assert.strictEqual(second.cacheHit, true);
+      assert.strictEqual(first.judgment.decision, 'pass');
+      assert.strictEqual(calls, 1);
+      assert.strictEqual(requestBody.includes('private-judge-token'), false);
+      assert.strictEqual(requestBody.includes('C:\\Users\\person'), false);
+    } finally {
+      await worker.close();
       await fs.rm(tmpDir, { recursive: true, force: true });
     }
   });

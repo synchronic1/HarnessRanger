@@ -125,9 +125,20 @@ const harnessRangerPlugin = {
           maxOperationalRegression: 0.10,
           minCrossJudgeAgreement: 0.75,
           maxDisputedTaskRate: 0.20
+        },
+        judge: {
+          enabled: false,
+          backend: 'local-cpu',
+          mode: 'screening',
+          profile: 'qwen3-4b-q4-k-m',
+          endpoint: 'http://127.0.0.1:8081/v1',
+          timeoutMs: 30000,
+          maxContextTokens: 4096,
+          maxParallel: 1,
+          requireIndependentConfirmation: true
         }
       },
-      heurchain: pluginConfig.heurchain ?? { enabled: false },
+      heurchain: pluginConfig.heurchain ?? { enabled: false }
     };
 
     // -----------------------------------------------------------------------
@@ -144,7 +155,7 @@ const harnessRangerPlugin = {
     const permissionContext = new PermissionContext(config);
     const sessionManager = new SessionManager({
       ...config,
-      onCompact: (info) => heurchainBridge.recordCompactionSpill(info),
+      onCompact: (info) => heurchainBridge.recordCompactionSpill(info)
     });
     const streamingHandler = new StreamingResponseHandler();
 
@@ -281,13 +292,13 @@ const harnessRangerPlugin = {
           content: params.content,
           tags: params.tags ?? [],
           sessionId: params.sessionId ?? null,
-          persist: params.persist ?? true,
+          persist: params.persist ?? true
         }),
         {
           name: 'heurchain_store',
           description: 'Persist a durable memory (fact, decision, finding, procedure) to the HeurChain memory broker so it survives context compaction and session restarts',
-          category: 'memory',
-        },
+          category: 'memory'
+        }
       );
       toolRegistry.registerTool(
         'heurchain_search',
@@ -295,8 +306,8 @@ const harnessRangerPlugin = {
         {
           name: 'heurchain_search',
           description: 'Search the HeurChain memory broker for previously stored memories, session spills, incidents, and knowledge across all agents',
-          category: 'memory',
-        },
+          category: 'memory'
+        }
       );
     }
 
@@ -458,7 +469,7 @@ const harnessRangerPlugin = {
             type: 'tool_error',
             toolName,
             error: typeof result.error === 'string' ? result.error : JSON.stringify(result.error),
-            sessionId: ctx?.sessionId ?? ctx?.threadId ?? 'unknown',
+            sessionId: ctx?.sessionId ?? ctx?.threadId ?? 'unknown'
           }).catch(() => {});
         }
       } catch (err) {
@@ -793,6 +804,21 @@ const harnessRangerPlugin = {
 
       registerEvidenceProvider(provider) {
         return evolutionManager.registerEvidenceProvider(provider);
+      },
+
+      /** Dashboard-safe configuration and readiness for the offline LLM judge. */
+      getJudgeDashboard() {
+        return evolutionManager.getJudgeDashboard();
+      },
+
+      /** Explicit offline worker health check; never runs during a host hook. */
+      checkJudgeHealth() {
+        return evolutionManager.checkJudgeHealth();
+      },
+
+      /** Explicit offline LLM-judge action. It is never called by a host hook. */
+      runJudgeEvaluation(input) {
+        return evolutionManager.runJudgeEvaluation(input);
       },
 
       startEvolutionCanary(candidateId, metrics) {

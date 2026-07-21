@@ -1,0 +1,79 @@
+#!/usr/bin/env node
+
+import { spawn } from 'child_process';
+import { buildLocalJudgeLaunchCommand, checkJudgeHealth, getJudgeDashboard } from '../src/index.js';
+
+function parseArgs(argv) {
+  const args = { command: argv[0] && !argv[0].startsWith('--') ? argv[0] : 'plan' };
+  const start = args.command === 'plan' && argv[0]?.startsWith('--') ? 0 : 1;
+  for (let index = start; index < argv.length; index += 1) {
+    const key = argv[index];
+    if (!key.startsWith('--')) continue;
+    const name = key.slice(2).replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
+    const next = argv[index + 1];
+    if (next == null || next.startsWith('--')) {
+      args[name] = true;
+    } else {
+      args[name] = next;
+      index += 1;
+    }
+  }
+  return args;
+}
+
+function print(value) {
+  process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
+}
+
+function judgeConfig(args, enabled = true) {
+  return {
+    enabled,
+    backend: args.backend ?? 'local-cpu',
+    mode: args.mode ?? 'screening',
+    profile: args.profile ?? 'qwen3-4b-q4-k-m',
+    endpoint: args.endpoint ?? 'http://127.0.0.1:8081/v1',
+    timeoutMs: args.timeoutMs == null ? 30000 : Number(args.timeoutMs),
+    maxContextTokens: args.maxContextTokens == null ? 4096 : Number(args.maxContextTokens),
+    maxParallel: args.maxParallel == null ? 1 : Number(args.maxParallel),
+    requireIndependentConfirmation: args.requireIndependentConfirmation !== false
+  };
+}
+
+async function main() {
+  const args = parseArgs(process.argv.slice(2));
+  if (args.command === 'profiles') {
+    print(getJudgeDashboard(judgeConfig(args, args.enabled === true)));
+    return;
+  }
+  if (args.command === 'health') {
+    print(await checkJudgeHealth(judgeConfig(args)));
+    return;
+  }
+  if (!['plan', 'start'].includes(args.command)) {
+    throw new Error('Use plan, start, profiles, or health');
+  }
+  const launch = buildLocalJudgeLaunchCommand(judgeConfig(args), {
+    command: args.llamaServer ?? 'llama-server',
+    threads: args.threads == null ? 4 : Number(args.threads)
+  });
+  if (args.command === 'plan') {
+    print({ action: 'install llama.cpp separately, then run this command', ...launch });
+    return;
+  }
+  const child = spawn(launch.command, launch.args, {
+    shell: false,
+    stdio: 'inherit'
+  });
+  child.on('error', (error) => {
+    process.stderr.write(`[harness-judge] Failed to start llama.cpp: ${error.message}\n`);
+    process.exitCode = 1;
+  });
+  child.on('close', (code) => {
+    process.exitCode = code ?? 1;
+  });
+}
+
+main().catch((error) => {
+  process.stderr.write(`[harness-judge] ${error.message}\n`);
+  process.exitCode = 1;
+});

@@ -6,6 +6,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import {
   EvolutionLogger,
+  EvolutionManager,
   EvolutionStore,
   evaluateCanaryPromotion,
   evaluateOfflinePromotion,
@@ -14,6 +15,8 @@ import {
   normalizeHostEvent,
   EvaluationReplayCache,
   EvidenceProviderRegistry,
+  checkJudgeHealth,
+  getJudgeDashboard,
   HostLatencyBaselineStore,
   planEvaluationReplay,
   runHostLatencyBenchmark,
@@ -82,6 +85,20 @@ async function loadJson(filePath) {
 
 function print(value) {
   process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
+}
+
+function judgeConfigFromArgs(args, enabled = false) {
+  return {
+    enabled,
+    backend: args.backend ?? 'local-cpu',
+    mode: args.mode ?? 'screening',
+    profile: args.profile ?? 'qwen3-4b-q4-k-m',
+    endpoint: args.endpoint ?? 'http://127.0.0.1:8081/v1',
+    timeoutMs: args.timeoutMs == null ? 30000 : Number(args.timeoutMs),
+    maxContextTokens: args.maxContextTokens == null ? 4096 : Number(args.maxContextTokens),
+    maxParallel: args.maxParallel == null ? 1 : Number(args.maxParallel),
+    requireIndependentConfirmation: args.requireIndependentConfirmation !== 'false'
+  };
 }
 
 function runPython(executable, args, cwd) {
@@ -335,6 +352,32 @@ async function main() {
 
   if (args.command === 'evidence-providers') {
     print(new EvidenceProviderRegistry().getDashboardSnapshot());
+    return;
+  }
+
+  if (args.command === 'judge-profiles') {
+    print(getJudgeDashboard(judgeConfigFromArgs(args, args.enabled === true)));
+    return;
+  }
+
+  if (args.command === 'judge-health') {
+    print(await checkJudgeHealth(judgeConfigFromArgs(args, true)));
+    return;
+  }
+
+  if (args.command === 'judge') {
+    if (!args.input) throw new Error('judge requires --input');
+    const input = await loadJson(path.resolve(workspace, args.input));
+    const manager = new EvolutionManager({
+      enabled: false,
+      storeDir,
+      judge: judgeConfigFromArgs(args, true)
+    });
+    const output = await manager.runJudgeEvaluation(input);
+    if (args.output) {
+      await fs.writeFile(path.resolve(workspace, args.output), JSON.stringify(output, null, 2), 'utf-8');
+    }
+    print(output);
     return;
   }
 

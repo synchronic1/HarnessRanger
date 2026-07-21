@@ -5,11 +5,12 @@
   "type": "module",
   "main": "src/index.js",
   "bin": {
-    "harness-evolve": "./bin/harness-evolve"
+    "harness-evolve": "./bin/harness-evolve",
+    "harness-judge": "./bin/harness-judge"
   },
   "scripts": {
     "test": "node --test test/**/*.test.js",
-    "lint": "node ../node_modules/eslint/bin/eslint.js src/ test/ bin/harness-evolve"
+    "lint": "node ../node_modules/eslint/bin/eslint.js src/ test/ bin/harness-evolve bin/harness-judge"
   },
   "keywords": [
     "openclaw",

@@ -105,6 +105,12 @@ Enable observation first:
 | `thresholds.maxOperationalRegression` | `0.10` | Maximum token, cost, or p95-latency regression |
 | `thresholds.minCrossJudgeAgreement` | `0.75` | Minimum mean pairwise agreement when multi-judge evidence is supplied |
 | `thresholds.maxDisputedTaskRate` | `0.20` | Maximum share of multi-judge tasks with conflicting verdicts |
+| `judge.enabled` | `false` | Enables an explicitly invoked offline judge worker; hooks never invoke it |
+| `judge.backend` | `local-cpu` | `local-cpu`, `local-cuda`, or `external` worker profile |
+| `judge.mode` | `screening` | Screening only, or promotion with independent confirmation required |
+| `judge.profile` | `qwen3-4b-q4-k-m` | Local model profile exposed to the dashboard and launcher |
+| `judge.endpoint` | `http://127.0.0.1:8081/v1` | Loopback API endpoint for local workers; external endpoints require HTTPS |
+| `judge.maxContextTokens` / `judge.maxParallel` | `4096` / `1` | Bounded judge context and concurrency; CUDA remains single-worker until measured |
 
 ## Optional optimizer environment
 
@@ -230,6 +236,35 @@ harness-evolve evidence-providers --workspace .
 
 Dashboard consumers should read the `schemaVersion`, `feature`, `providers`, and `summary` fields from `getEvidenceProviderDashboard()`. `planned` means roadmap visibility only; it must never be represented as live retrieval support.
 
+### Offline LLM judge
+
+The optional LLM judge is a separate localhost worker for cached evaluation cases. It is not a hook, agent, retrieval provider, or promotion authority. HarnessRanger only accepts its bounded verdict records, caches the curated `judge` stage, and evaluates agreement alongside independently supplied task-success labels.
+
+The default profile is Qwen3-4B Q4_K_M. Its launcher plan uses a 4K context and one CUDA worker, which is the intended starting point for a 6 GB GPU. Phi-4-mini Q4_K_M is provided as an alternative calibration profile. CPU mode uses the same API with configurable model-worker threads; queue batch evaluations instead of letting concurrent jobs contend for CPU or VRAM.
+
+```powershell
+# Show dashboard-ready profiles and disabled-state reasons; this starts nothing.
+harness-evolve judge-profiles --workspace .
+
+# Build a CPU llama.cpp command without executing it.
+harness-judge plan --backend local-cpu --threads 8
+
+# Start a separately installed llama.cpp worker with CUDA offload.
+harness-judge start --backend local-cuda
+
+# Explicitly test the worker. No hook or evolution path performs this request.
+harness-evolve judge-health --workspace . --backend local-cuda
+
+# Send one bounded, redacted evaluation case to the healthy local worker.
+harness-evolve judge --workspace . --backend local-cuda --input judge-case.json --output judge-result.json
+```
+
+`judge-case.json` contains only curated evaluation material: `rubric`, `expected`, `answer`, and optional `taskId` plus `selectedEvidence` entries with `id` and `text`. The provider redacts secrets and filesystem paths, limits evidence to 12 entries, requests schema-constrained JSON, and caches the normalized verdict under the immutable `judge` evaluation stage. It reports `pass`, `fail`, or `abstain`; this remains a judge observation rather than a task-success label or promotion authority.
+
+`harness-judge` is a Node launcher, not a package installer. Install `llama.cpp` separately and keep its model cache outside the repository. Do not add the worker to the Python optimizer `requirements.txt`: the plugin remains dependency-free, and the judge runtime is optional. The launcher uses a local OpenAI-compatible `llama.cpp` endpoint and does not supply credentials.
+
+For dashboard behavior, the backend/profile controls can be configured while the worker is stopped, but **Run judge** remains disabled until `checkJudgeHealth()` reports healthy. CUDA should show its selected profile's recommended VRAM and keep concurrency at one. Promotion mode remains disabled until a separately configured model family or human reviewer supplies independent confirmation. A local judge may screen and triage candidates; it must not be the sole source of promotion success.
+
 ### 3. Evaluate and start a canary
 
 ```powershell
@@ -275,6 +310,9 @@ Canary promotion requires at least 100 completed tasks, a nonnegative point esti
 | `select-evidence` | Select a bounded union of support for explicit or visibly separate evidence needs |
 | `temporal-search` | Search ISO-date-tagged evidence only for temporal queries or date ranges |
 | `evidence-providers` | Return the dashboard-safe EvidenceProvider readiness matrix |
+| `judge-profiles` | Return dashboard-safe LLM judge profiles, selected configuration, and worker-disabled reasons |
+| `judge-health` | Explicitly check the configured offline judge worker health |
+| `judge` | Explicitly run one bounded local/offline judge case and cache its redacted verdict |
 | `aa` | Detect bias using baseline-vs-baseline results |
 | `evaluate` | Apply offline gates without changing activation pointers |
 | `canary` | Apply offline gates and start a passing canary |
@@ -302,6 +340,9 @@ The optional `harness-ranger` service exposes:
 | `searchTemporalEvolutionEvidence(query, evidence, options?)` | Search date-tagged evidence only when temporal routing applies |
 | `getEvidenceProviderDashboard()` | Dashboard-safe readiness matrix for the four future host providers |
 | `registerEvidenceProvider(provider)` | Register explicit future-stage handlers; does not invoke or enable them |
+| `getJudgeDashboard()` | Dashboard-safe offline judge configuration, profile requirements, and worker readiness |
+| `checkJudgeHealth()` | Explicitly health-check the offline worker; never called from hooks |
+| `runJudgeEvaluation(input)` | Explicitly run a bounded, redacted offline case through the enabled judge worker and cache the verdict |
 | `evaluateEvolutionCandidate(version, metrics)` | Offline gate result |
 | `startEvolutionCanary(version, metrics)` | Offline result plus canary start state |
 | `promoteEvolutionCanary(host, artifactId, metrics)` | Live gate result and updated pointers |

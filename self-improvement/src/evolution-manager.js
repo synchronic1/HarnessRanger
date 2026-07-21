@@ -5,6 +5,8 @@ import { EvolutionStore } from './evolution-store.js';
 import { EvidenceProviderRegistry } from './evidence-provider-registry.js';
 import { EvaluationReplayCache, planEvaluationReplay } from './evaluation-replay.js';
 import { HostLatencyBaselineStore, runHostLatencyBenchmark } from './host-latency-benchmark.js';
+import { checkJudgeHealth, getJudgeDashboard, normalizeJudgeConfig } from './llm-judge.js';
+import { JudgeProvider } from './judge-provider.js';
 import { evaluateCanaryPromotion, evaluateOfflinePromotion } from './promotion-gate.js';
 
 const MODES = new Set(['observe', 'evaluate', 'auto-canary']);
@@ -19,11 +21,19 @@ export class EvolutionManager {
       canaryPercent: config.canaryPercent ?? 10,
       artifactAllowlist: config.artifactAllowlist ?? ['prompt_section:*', 'tool_description:*', 'skill:*'],
       thresholds: config.thresholds ?? {},
-      host: config.host ?? 'openclaw'
+      host: config.host ?? 'openclaw',
+      judge: normalizeJudgeConfig(config.judge)
     };
     if (!MODES.has(this.config.mode)) throw new TypeError(`Invalid evolution mode: ${this.config.mode}`);
     this.store = config.store ?? new EvolutionStore({ rootDir: this.config.storeDir });
     this.evidenceProviders = config.evidenceProviders ?? new EvidenceProviderRegistry();
+    this.judgeRuntime = config.judgeRuntime ?? {};
+    this.judgeProvider = config.judgeProvider ?? new JudgeProvider({
+      judge: this.config.judge,
+      redaction: config.redaction,
+      fetch: config.fetch
+    });
+    this.judgeRuns = new Map();
     this.replayCache = config.replayCache ?? new EvaluationReplayCache({
       rootDir: path.join(this.config.storeDir, 'evaluation-cache'),
       redaction: config.redaction
@@ -61,7 +71,8 @@ export class EvolutionManager {
       host: this.config.host,
       started: this.started,
       storeDir: this.config.storeDir,
-      evidenceProviders: this.evidenceProviders.getDashboardSnapshot().summary
+      evidenceProviders: this.evidenceProviders.getDashboardSnapshot().summary,
+      judge: this.getJudgeDashboard().worker
     };
   }
 
@@ -152,6 +163,42 @@ export class EvolutionManager {
 
   registerEvidenceProvider(provider) {
     return this.evidenceProviders.register(provider);
+  }
+
+  getJudgeDashboard() {
+    return getJudgeDashboard(this.config.judge, this.judgeRuntime);
+  }
+
+  async checkJudgeHealth() {
+    this.judgeRuntime = await checkJudgeHealth(this.config.judge);
+    return this.getJudgeDashboard();
+  }
+
+  /**
+   * Explicit offline operation only. The result is cached as a redacted judge
+   * stage record and remains an observation, never an activation decision.
+   */
+  async runJudgeEvaluation(input) {
+    if (!this.config.judge.enabled) throw new Error('Offline LLM judge is disabled');
+    const prepared = this.judgeProvider.prepareCase(input);
+    const cached = await this.replayCache.get('judge', prepared);
+    if (cached) return { cacheHit: true, judgment: cached.output, record: cached };
+
+    const runKey = JSON.stringify(prepared);
+    const running = this.judgeRuns.get(runKey);
+    if (running) return running;
+
+    const operation = (async () => {
+      try {
+        const judgment = await this.judgeProvider.judge(prepared);
+        const record = await this.replayCache.put('judge', prepared, judgment);
+        return { cacheHit: false, judgment: record.output, record };
+      } finally {
+        this.judgeRuns.delete(runKey);
+      }
+    })();
+    this.judgeRuns.set(runKey, operation);
+    return operation;
   }
 
   async startCanary(version, metrics) {
