@@ -901,7 +901,7 @@ export function createDefaultMetrics(metrics) {
     /** Histogram: tool execution latency in milliseconds */
     toolLatencyMs: metrics.createHistogram(
       'tool_latency_ms',
-      'Tool execution latency in milliseconds'
+      'Observed tool lifecycle latency in milliseconds'
     )
   };
 }

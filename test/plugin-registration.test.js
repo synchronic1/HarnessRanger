@@ -78,12 +78,45 @@ describe('plugin registration (index.js)', () => {
       { user: { id: 'u1', role: 'user' }, sessionId: 'regtest-1' }
     );
     await events.after_tool_call({ toolName: 'echo_tool', result: 'ok' }, { sessionId: 'regtest-1' });
+    await events.before_tool_call(
+      { toolName: 'echo_tool', params: {} },
+      { user: { id: 'u1', role: 'user' }, sessionId: 'regtest-1' }
+    );
+    await events.after_tool_call(
+      { toolName: 'echo_tool', result: { error: 'test failure' }, durationMs: 7 },
+      { sessionId: 'regtest-1' }
+    );
 
     const metrics = svc.getMetricsCollector().getMetrics();
-    assert.ok(Object.keys(metrics).length > 0, 'metrics collector is seeded and live');
+    assert.strictEqual(metrics.permission_checks_total.total, 3);
+    assert.strictEqual(metrics.tool_calls_total.total, 3);
+    assert.deepStrictEqual(
+      metrics.tool_calls_total.values.map((entry) => entry.labels).sort((left, right) => left.status.localeCompare(right.status)),
+      [
+        { status: 'blocked', tool: 'forbidden_tool' },
+        { status: 'error', tool: 'echo_tool' },
+        { status: 'ok', tool: 'echo_tool' }
+      ]
+    );
+    assert.strictEqual(metrics.errors_total.total, 1);
+    assert.strictEqual(metrics.tool_latency_ms.values.reduce((total, entry) => total + entry.count, 0), 2);
+    assert.strictEqual(metrics.sessions_active.values[0].value, 1);
 
     const health = await svc.getHealthChecker().runChecks();
     assert.ok(JSON.stringify(health).includes('tool-registry'), 'health checks registered');
+  });
+
+  it('counts session-manager compactions through the live callback', async () => {
+    const sessionId = 'compaction-metrics';
+    const message = { role: 'user', content: 'x '.repeat(1000) };
+    for (let index = 0; index < 16; index += 1) {
+      svc.recordMessage(sessionId, message);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    const metrics = svc.getMetricsCollector().getMetrics();
+    assert.strictEqual(metrics.compaction_total.total, 1);
+    assert.strictEqual(metrics.sessions_active.values[0].value, 2);
   });
 
   it('findTools returns results via the semantic path', () => {

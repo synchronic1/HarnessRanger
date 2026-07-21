@@ -45,6 +45,24 @@ npx @synchronic1/harness-ranger setup --all
 
 Use `detect --json`, `status`, and `uninstall --target <host>` for automation and lifecycle management. OpenClaw supports user scope only; project-scoped Hermes plugins require `HERMES_ENABLE_PROJECT_PLUGINS=1`. Setup never restarts a harness unless `--restart` is supplied.
 
+### Supported integrations and demo scope
+
+The installable integration bundles are **OpenClaw, Claude Code, Codex, and Hermes**. These are the only hosts whose lifecycle adapters and generated installation bundles are currently implemented. The EvidenceProvider entries for those hosts are intentionally dashboard-visible planning scaffolds; they do not yet change host retrieval or request paths.
+
+The public interactive demo is a static, illustrative operations dashboard. Its sample instances and metrics are not live connector data, and it must not be read as a claim that LangGraph or custom HTTP integrations are shipped. Use the local setup command and the validation commands below to test the implemented integrations.
+
+### Optional offline LLM judge
+
+The LLM judge is disabled by default and runs only as an explicit, offline evaluation worker. It never executes in a live hook and cannot promote a candidate by itself. After installing a compatible local `llama.cpp` worker and model outside this repository, inspect the profile and create a launch plan:
+
+```powershell
+harness-evolve judge-profiles --workspace .
+harness-judge plan --backend local-cpu --threads 8
+harness-evolve judge-health --workspace . --backend local-cpu
+```
+
+Queue bounded, redacted evaluation cases only after the health check succeeds. A CUDA worker may be selected explicitly where available; see the [evidence-gated evolution guide](./self-improvement/README.md#offline-llm-judge) for the 6 GB VRAM starting profile, model-worker setup, and case format.
+
 ### Manual OpenClaw setup
 
 1. Clone or copy to `~/.openclaw/plugins/harness-ranger`
@@ -217,11 +235,11 @@ for await (const event of plugin.streamResponse(generator, context)) {
 ## Testing
 
 ```bash
-npm test                  # Run unit tests
-npm run lint             # Check code style
-npm run build            # Build TypeScript (if enabled)
-npm run build:release    # Generate and validate all harness bundles
-npm run lint:release     # Lint release-owned JavaScript
+npm run build:release       # Generate and validate all harness bundles
+npm run lint:release        # Lint release-owned JavaScript
+npm test                     # Run the full unit suite
+npm run test:install         # Verify the plugin export and parseability
+npm pack --dry-run --json    # Verify the published-package boundary
 ```
 
 ## CI/CD
@@ -265,6 +283,14 @@ GitHub Actions workflows included:
 - `promoteEvolutionCanary(host, artifactId, metrics)` - Promote after live evidence passes
 - `rollbackEvolution(host, artifactId, version?)` - Restore a prior stable version
 - `getEvolvedToolDescriptions(sessionId)` - Resolve versioned tool descriptions
+
+Live metrics are process-local snapshots exposed by `getMetricsCollector()`: numeric tool-call status counts, permission decisions, observed tool lifecycle latency, tracked-session count, compaction count, and hook/tool errors. They are operational observations, not task-success evidence; use paired offline or canary outcomes for impact claims.
+
+### Measurement and safe tuning
+
+The runtime records the operational metrics above automatically through its normal hooks. It does **not** include an autonomous corpus-tuning cron or infer that latency, tool success, or judge output means the agent completed a user task. Calibrated outcome ingestion must be supplied explicitly by the host or evaluator as labeled task results.
+
+Once a host supplies those labels, run offline evaluation and canary analysis as a separate, operator-scheduled job (for example, scheduled CI or a platform scheduler), never from a request-path hook. A scheduled job may collect bounded, redacted evidence and evaluate a candidate, but promotion must remain evidence-gated; without host-provided outcome labels, it must report insufficient evidence and make no tuning or promotion decision.
 
 Full configuration and examples are in the [evidence-gated evolution guide](./self-improvement/README.md).
 

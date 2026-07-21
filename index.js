@@ -153,9 +153,20 @@ const harnessRangerPlugin = {
     // Core (existing)
     const toolRegistry = new EnhancedToolRegistry(config);
     const permissionContext = new PermissionContext(config);
+    const metricsCollector = new MetricsCollector();
+    const defaultMetrics = createDefaultMetrics(metricsCollector);
     const sessionManager = new SessionManager({
       ...config,
-      onCompact: (info) => heurchainBridge.recordCompactionSpill(info)
+      onCompact: (info) => {
+        defaultMetrics.compactionTotal.inc({ level: String(info.level) });
+        collector.emit('token_compaction', {
+          sessionId: info.sessionId,
+          trigger: 'session_manager',
+          level: info.level,
+          messagesKept: info.messagesKept
+        });
+        return heurchainBridge.recordCompactionSpill(info);
+      }
     });
     const streamingHandler = new StreamingResponseHandler();
 
@@ -188,9 +199,9 @@ const harnessRangerPlugin = {
     const unknownUnknowns = new UnknownUnknownsFramework();
     const embeddingMatcher = new SemanticMatcher(new LocalEmbeddingProvider({ dimensions: 64 }));
     const logger = new Logger({ module: 'harness-ranger' });
-    const metricsCollector = new MetricsCollector();
     const healthChecker = new HealthChecker();
     const lifecycleManager = new LifecycleManager();
+    const toolCallStartedAt = new Map();
     const evolutionManager = new EvolutionManager({
       ...config.selfImprovement,
       host: 'openclaw'
@@ -253,7 +264,34 @@ const harnessRangerPlugin = {
     // against the live subsystems, so getMetrics()/runChecks() return
     // real data.
     // -------------------------------------------------------------------
-    const defaultMetrics = createDefaultMetrics(metricsCollector);
+    function toolCallMetricKey(event, ctx, toolName) {
+      const nativeCallId = event?.toolCallId ?? event?.toolUseId ?? event?.callId;
+      if (nativeCallId) return `native:${nativeCallId}`;
+      const sessionId = ctx?.sessionId ?? ctx?.threadId ?? 'unknown';
+      return `fallback:${sessionId}:${toolName}`;
+    }
+
+    function rememberToolCallStart(event, ctx, toolName) {
+      const key = toolCallMetricKey(event, ctx, toolName);
+      toolCallStartedAt.set(key, Date.now());
+      if (toolCallStartedAt.size > 10000) {
+        toolCallStartedAt.delete(toolCallStartedAt.keys().next().value);
+      }
+      return key;
+    }
+
+    function observedToolDurationMs(event, ctx, toolName) {
+      const reported = Number(event?.durationMs ?? event?.duration);
+      if (Number.isFinite(reported) && reported >= 0) return reported;
+      const key = toolCallMetricKey(event, ctx, toolName);
+      const startedAt = toolCallStartedAt.get(key);
+      toolCallStartedAt.delete(key);
+      return startedAt == null ? null : Math.max(0, Date.now() - startedAt);
+    }
+
+    function forgetToolCallStart(event, ctx, toolName) {
+      toolCallStartedAt.delete(toolCallMetricKey(event, ctx, toolName));
+    }
 
     healthChecker.registerCheck('tool-registry', async () => {
       const count = toolRegistry.getToolCount();
@@ -337,6 +375,7 @@ const harnessRangerPlugin = {
       if (!toolName) return; // No tool context — nothing to check
 
       try {
+        rememberToolCallStart(event, ctx, toolName);
         collector.emit('before_tool_call', {
           ...event,
           ctx,
@@ -355,7 +394,7 @@ const harnessRangerPlugin = {
           user,
           ctx?.resource ?? null
         );
-        defaultMetrics.permissionChecksTotal.inc(1, {
+        defaultMetrics.permissionChecksTotal.inc({
           result: permResult.allowed ? 'allowed' : 'blocked'
         });
         collector.emit('permission_decision', {
@@ -369,6 +408,8 @@ const harnessRangerPlugin = {
         });
 
         if (!permResult.allowed) {
+          defaultMetrics.toolCallsTotal.inc({ tool: toolName, status: 'blocked' });
+          forgetToolCallStart(event, ctx, toolName);
           api.logger.warn(
             `[harness-ranger] Tool blocked: ${toolName} — ${permResult.reason}`
           );
@@ -384,6 +425,8 @@ const harnessRangerPlugin = {
         const validationResult = toolRegistry.beforeExecute(toolName, params);
 
         if (!validationResult.allowed) {
+          defaultMetrics.toolCallsTotal.inc({ tool: toolName, status: 'blocked_validation' });
+          forgetToolCallStart(event, ctx, toolName);
           const errorSummary = validationResult.errors.join('; ');
           api.logger.warn(
             `[harness-ranger] Tool validation failed: ${toolName} — ${errorSummary}`
@@ -407,6 +450,7 @@ const harnessRangerPlugin = {
         if (sessionId) {
           try {
             sessionManager.recordToolCall(sessionId, toolName, params);
+            defaultMetrics.sessionsActive.set(sessionManager.getSessionCount());
           } catch (err) {
             api.logger.warn(
               `[harness-ranger] Failed to record tool call: ${err.message}`
@@ -414,6 +458,8 @@ const harnessRangerPlugin = {
           }
         }
       } catch (err) {
+        defaultMetrics.errorsTotal.inc({ type: 'before_tool_call', tool: toolName });
+        forgetToolCallStart(event, ctx, toolName);
         api.logger.warn(
           `[harness-ranger] Error in before_tool_execution: ${err.message}`
         );
@@ -433,15 +479,22 @@ const harnessRangerPlugin = {
           ctx,
           artifactVersions: evolutionManager.getSessionArtifactVersions(ctx?.sessionId ?? ctx?.threadId)
         });
-        defaultMetrics.toolCallsTotal.inc(1, {
+        const hasError = result && typeof result === 'object' && result.error;
+        const status = hasError ? 'error' : 'ok';
+        defaultMetrics.toolCallsTotal.inc({
           tool: toolName,
-          status: result && typeof result === 'object' && result.error ? 'error' : 'ok'
+          status
         });
+        const durationMs = observedToolDurationMs(event, ctx, toolName);
+        if (durationMs != null) {
+          defaultMetrics.toolLatencyMs.observe(durationMs, { tool: toolName, status });
+        }
 
         const sessionId = ctx?.sessionId ?? ctx?.threadId;
         if (sessionId) {
           try {
             sessionManager.recordToolResult(sessionId, toolName, result);
+            defaultMetrics.sessionsActive.set(sessionManager.getSessionCount());
           } catch (err) {
             api.logger.warn(
               `[harness-ranger] Failed to record tool result: ${err.message}`
@@ -450,7 +503,8 @@ const harnessRangerPlugin = {
         }
 
         // Log tool errors as incidents for postmortem-driven prompt updates
-        if (result && typeof result === 'object' && result.error) {
+        if (hasError) {
+          defaultMetrics.errorsTotal.inc({ type: 'tool_result', tool: toolName });
           try {
             incidentLog.logIncident({
               type: 'tool_error',
@@ -473,6 +527,7 @@ const harnessRangerPlugin = {
           }).catch(() => {});
         }
       } catch (err) {
+        defaultMetrics.errorsTotal.inc({ type: 'after_tool_call', tool: toolName });
         api.logger.warn(
           `[harness-ranger] Error in after_tool_execution: ${err.message}`
         );
@@ -572,24 +627,17 @@ const harnessRangerPlugin = {
       async getSession(sessionId) {
         const session = sessionManager.getSession(sessionId);
         if (session && sessionManager.shouldCompact(sessionId)) {
-          const before = sessionManager.getTokenCount(sessionId);
           await sessionManager.compactSession(sessionId);
-          const after = sessionManager.getTokenCount(sessionId);
-          collector.emit('token_compaction', {
-            sessionId,
-            trigger: 'limit_approached',
-            originalTokens: before.total,
-            compressedTokens: after.total,
-            reductionRatio: before.total > 0 ? after.total / before.total : null,
-            activeSkills: []
-          });
         }
+        defaultMetrics.sessionsActive.set(sessionManager.getSessionCount());
         return session;
       },
 
       /** Record a message in the session (feeds compaction) */
       recordMessage(sessionId, message) {
-        return sessionManager.addMessage(sessionId, message);
+        const result = sessionManager.addMessage(sessionId, message);
+        defaultMetrics.sessionsActive.set(sessionManager.getSessionCount());
+        return result;
       },
 
       /** Register a custom tool */
