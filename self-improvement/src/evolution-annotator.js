@@ -137,7 +137,9 @@ export class EvolutionAnnotator {
       callId: beforeRecord?.callId ?? this._callId(payload),
       sessionId,
       toolName,
-      durationMs: payload?.duration ?? null,
+      durationMs: Number.isFinite(payload?.durationMs) && payload.durationMs >= 0
+        ? payload.durationMs
+        : payload?.duration ?? null,
       status: isError ? 'error' : 'ok',
       error: isError ? (typeof result.error === 'string' ? result.error : JSON.stringify(result.error)) : null,
       resultSummary: this._summarizeResult(result),

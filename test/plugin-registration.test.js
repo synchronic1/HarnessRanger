@@ -17,6 +17,7 @@ import { checkCommand } from '../src/command-safety.js';
 import { PermissionContext } from '../src/permission-context.js';
 import { SubagentManager } from '../src/subagent-manager.js';
 import { EvolutionStore } from '../self-improvement/src/evolution-store.js';
+import { EvolutionAnnotator } from '../self-improvement/src/evolution-annotator.js';
 
 describe('plugin registration (index.js)', () => {
   let svc;
@@ -145,6 +146,29 @@ describe('plugin registration (index.js)', () => {
     ]);
     assert.strictEqual(dashboard.summary.ready, 0);
     assert.strictEqual(JSON.stringify(dashboard).includes('handlers'), false);
+  });
+
+  it('preserves reported tool duration in milliseconds in offline annotations', async () => {
+    const durations = [];
+    const annotator = new EvolutionAnnotator({
+      logger: { append: async record => { durations.push(record.durationMs); } }
+    });
+    const toolName = 'timed_probe';
+    annotator.attach();
+    try {
+      await events.after_tool_call({ toolName, durationMs: 12.5 }, {});
+      await events.after_tool_call({ toolName, durationMs: 0, duration: 90 }, {});
+      await events.after_tool_call({ toolName, duration: 5 }, {});
+      await events.after_tool_call({ toolName }, {});
+    } finally {
+      annotator.detach();
+    }
+
+    assert.deepStrictEqual(durations, [12.5, 0, 5, null]);
+    const metrics = svc.getMetricsCollector().getMetrics();
+    const sample = metrics.tool_latency_ms.values.find(entry => entry.labels.tool === toolName);
+    assert.strictEqual(sample.count, 3);
+    assert.strictEqual(sample.sum, 17.5);
   });
 
   it('exposes a disabled-by-default HeurChain bridge', () => {
