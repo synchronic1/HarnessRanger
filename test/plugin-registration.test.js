@@ -138,6 +138,21 @@ describe('plugin registration (index.js)', () => {
     assert.strictEqual(result.candidate.failureCounts.SELECTION_FAILURE, 1);
   });
 
+  it('keeps overlapping tool results paired with their original calls', async () => {
+    const toolName = 'parallel_probe';
+    const ctx = { sessionId: 'parallel-results', user: { id: 'tester', role: 'user' } };
+    svc.registerTool(toolName, async () => 'ok', { name: toolName, description: 'Mock probe', category: 'util' });
+    for (const toolCallId of ['a', 'b', 'c']) {
+      await events.before_tool_call({ toolName, toolCallId, params: {} }, ctx);
+    }
+    for (const toolCallId of ['b', 'a', 'c']) {
+      await events.after_tool_call({ toolName, toolCallId, result: { status: toolCallId } }, ctx);
+    }
+
+    const session = await svc.getSession(ctx.sessionId);
+    assert.deepStrictEqual(session.toolCalls.map(call => call.result?.status), ['a', 'b', 'c']);
+  });
+
   it('exposes the evidence-provider dashboard scaffold without enabling retrieval', () => {
     const dashboard = svc.getEvidenceProviderDashboard();
     assert.deepStrictEqual(dashboard.providers.map((provider) => provider.host), [
