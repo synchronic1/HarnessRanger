@@ -124,6 +124,26 @@ describe('plugin registration (index.js)', () => {
     assert.ok(Array.isArray(results));
   });
 
+  it('counts a top-level tool error once even when the result also reports it', async () => {
+    const toolName = 'status_probe';
+    const failure = { toolName, error: 'synthetic failure', durationMs: 4 };
+    await events.after_tool_call(failure, {});
+    await events.after_tool_call({ ...failure, result: { error: failure.error } }, {});
+
+    const metrics = svc.getMetricsCollector().getMetrics();
+    const forTool = entry => entry.labels.tool === toolName;
+    assert.deepStrictEqual(metrics.tool_calls_total.values.filter(forTool), [
+      { labels: { tool: toolName, status: 'error' }, value: 2 }
+    ]);
+    assert.deepStrictEqual(metrics.errors_total.values.filter(forTool), [
+      { labels: { tool: toolName, type: 'tool_result' }, value: 2 }
+    ]);
+    const latency = metrics.tool_latency_ms.values.filter(forTool);
+    assert.strictEqual(latency.length, 1);
+    assert.strictEqual(latency[0].labels.status, 'error');
+    assert.strictEqual(latency[0].count, 2);
+  });
+
   it('exposes host-neutral offline triage through the service', () => {
     const result = svc.triageEvolutionResults({
       baseline: [],

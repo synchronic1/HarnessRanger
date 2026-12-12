@@ -576,12 +576,15 @@ const harnessRangerPlugin = {
           ctx,
           artifactVersions: evolutionManager.getSessionArtifactVersions(ctx?.sessionId ?? ctx?.threadId)
         });
-        const hasError = result && typeof result === 'object' && result.error;
-        const status = hasError ? 'error' : 'ok';
+        const resultError = result && typeof result === 'object' && result.error;
+        const status = event?.error || resultError ? 'error' : 'ok';
         defaultMetrics.toolCallsTotal.inc({
           tool: toolName,
           status
         });
+        if (status === 'error') {
+          defaultMetrics.errorsTotal.inc({ type: 'tool_result', tool: toolName });
+        }
         const durationMs = observedToolDurationMs(event, ctx, toolName);
         if (durationMs != null) {
           defaultMetrics.toolLatencyMs.observe(durationMs, { tool: toolName, status });
@@ -599,9 +602,8 @@ const harnessRangerPlugin = {
           }
         }
 
-        // Log tool errors as incidents for postmortem-driven prompt updates
-        if (hasError) {
-          defaultMetrics.errorsTotal.inc({ type: 'tool_result', tool: toolName });
+        // Keep incident capture limited to errors in tool results.
+        if (resultError) {
           try {
             incidentLog.logIncident({
               type: 'tool_error',
