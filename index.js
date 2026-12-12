@@ -318,11 +318,11 @@ const harnessRangerPlugin = {
     }
 
     function observedToolDurationMs(event, ctx, toolName) {
-      const reported = Number(event?.durationMs ?? event?.duration);
-      if (Number.isFinite(reported) && reported >= 0) return reported;
       const key = toolCallMetricKey(event, ctx, toolName);
       const startedAt = toolCallStartedAt.get(key);
       toolCallStartedAt.delete(key);
+      const reported = Number(event?.durationMs ?? event?.duration);
+      if (Number.isFinite(reported) && reported >= 0) return reported;
       return startedAt == null ? null : Math.max(0, Date.now() - startedAt);
     }
 

@@ -119,6 +119,21 @@ describe('plugin registration (index.js)', () => {
     assert.strictEqual(metrics.sessions_active.values[0].value, 2);
   });
 
+  it('consumes the start even when a reported duration supplies the latency', async () => {
+    const toolName = 'reported_time';
+    const ctx = { sessionId: 'reported-time' };
+    await events.before_tool_call({ toolName, params: {} }, ctx);
+    await events.after_tool_call({ toolName, result: 'ok', durationMs: 7 }, ctx);
+    // A later completion without its own start has no measurable latency.
+    await events.after_tool_call({ toolName, result: 'ok' }, ctx);
+
+    const metrics = svc.getMetricsCollector().getMetrics();
+    const sample = metrics.tool_latency_ms.values.find(entry => entry.labels.tool === toolName);
+    assert.strictEqual(metrics.tool_calls_total.values.find(entry => entry.labels.tool === toolName).value, 2);
+    assert.strictEqual(sample.count, 1);
+    assert.strictEqual(sample.sum, 7);
+  });
+
   it('findTools returns results via the semantic path', () => {
     const results = svc.findTools('echo something back', {});
     assert.ok(Array.isArray(results));
