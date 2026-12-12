@@ -301,8 +301,12 @@ const harnessRangerPlugin = {
     // against the live subsystems, so getMetrics()/runChecks() return
     // real data.
     // -------------------------------------------------------------------
+    function nativeToolCallId(event) {
+      return event?.toolCallId ?? event?.toolUseId ?? event?.callId;
+    }
+
     function toolCallMetricKey(event, ctx, toolName) {
-      const nativeCallId = event?.toolCallId ?? event?.toolUseId ?? event?.callId;
+      const nativeCallId = nativeToolCallId(event);
       if (nativeCallId) return `native:${nativeCallId}`;
       const sessionId = ctx?.sessionId ?? ctx?.threadId ?? 'unknown';
       return `fallback:${sessionId}:${toolName}`;
@@ -546,7 +550,7 @@ const harnessRangerPlugin = {
         const sessionId = ctx?.sessionId ?? ctx?.threadId;
         if (sessionId) {
           try {
-            sessionManager.recordToolCall(sessionId, toolName, params);
+            sessionManager.recordToolCall(sessionId, toolName, params, nativeToolCallId(event));
             defaultMetrics.sessionsActive.set(sessionManager.getSessionCount());
           } catch (err) {
             api.logger.warn(
@@ -590,7 +594,7 @@ const harnessRangerPlugin = {
         const sessionId = ctx?.sessionId ?? ctx?.threadId;
         if (sessionId) {
           try {
-            sessionManager.recordToolResult(sessionId, toolName, result);
+            sessionManager.recordToolResult(sessionId, toolName, result, nativeToolCallId(event));
             defaultMetrics.sessionsActive.set(sessionManager.getSessionCount());
           } catch (err) {
             api.logger.warn(

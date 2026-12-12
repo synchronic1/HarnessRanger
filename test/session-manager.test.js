@@ -360,6 +360,26 @@ describe('SessionManager', () => {
       assert.deepStrictEqual(toolB.result, { status: 'ok' });
     });
 
+    it('matches overlapping calls without IDs to the most recent unfinished call', () => {
+      const session = manager.getSession('pending-tools');
+      manager.recordToolCall(session.id, 'probe', {});
+      manager.recordToolCall(session.id, 'probe', {});
+      manager.recordToolResult(session.id, 'probe', undefined);
+      manager.recordToolResult(session.id, 'probe', 'first');
+      assert.strictEqual(session.toolCalls[0].result, 'first');
+      assert.ok(session.toolCalls[1].resultTimestamp);
+      assert.strictEqual(session.toolCalls[1].result, undefined);
+    });
+
+    it('keeps the tool result fallback when only the completion has an ID', () => {
+      const session = manager.getSession('completion-id');
+      manager.recordToolCall(session.id, 'probe', {});
+      manager.recordToolCall(session.id, 'probe', {}, 'other');
+      manager.recordToolResult(session.id, 'probe', 'done', 'completion');
+      assert.strictEqual(session.toolCalls[0].result, 'done');
+      assert.strictEqual(session.toolCalls[1].resultTimestamp, undefined);
+    });
+
     it('should handle invalid sessionId gracefully', () => {
       manager.recordToolCall('', 'tool', {});
       manager.recordToolResult('', 'tool', {});

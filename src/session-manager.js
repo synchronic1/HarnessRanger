@@ -127,6 +127,8 @@ export class SessionManager {
 
     this.sessions = new Map();
     this.metrics = new Map();
+    // Correlate in-flight calls without persisting host identifiers in sessions.
+    this._pendingCallIds = new WeakMap();
 
     /** @type {Set<string>} — sessions currently being compacted (mutex) */
     this._compacting = new Set();
@@ -214,7 +216,7 @@ export class SessionManager {
   /**
    * Record a tool call in the session
    */
-  recordToolCall(sessionId, toolName, params) {
+  recordToolCall(sessionId, toolName, params, toolCallId) {
     try {
       sanitizeSessionId(sessionId);
     } catch (error) {
@@ -223,17 +225,19 @@ export class SessionManager {
     }
 
     const session = this.getSession(sessionId);
-    session.toolCalls.push({
+    const call = {
       toolName,
       params,
       timestamp: new Date().toISOString()
-    });
+    };
+    if (toolCallId != null) this._pendingCallIds.set(call, toolCallId);
+    session.toolCalls.push(call);
   }
 
   /**
    * Record a tool execution result
    */
-  recordToolResult(sessionId, toolName, result) {
+  recordToolResult(sessionId, toolName, result, toolCallId) {
     try {
       sanitizeSessionId(sessionId);
     } catch (error) {
@@ -243,15 +247,22 @@ export class SessionManager {
 
     const session = this.getSession(sessionId);
 
-    // Find the most recent tool call matching this tool name
-    if (session.toolCalls.length > 0) {
-      for (let i = session.toolCalls.length - 1; i >= 0; i--) {
-        if (session.toolCalls[i].toolName === toolName) {
-          session.toolCalls[i].result = result;
-          session.toolCalls[i].resultTimestamp = new Date().toISOString();
-          break;
-        }
+    // Prefer an exact ID, falling back by name only when an ID is missing.
+    let call;
+    for (let i = session.toolCalls.length - 1; i >= 0; i--) {
+      const entry = session.toolCalls[i];
+      if (entry.toolName !== toolName || entry.resultTimestamp) continue;
+      const pendingId = this._pendingCallIds.get(entry);
+      if (toolCallId == null || pendingId === toolCallId) {
+        call = entry;
+        break;
       }
+      if (pendingId == null) call ??= entry;
+    }
+    if (call) {
+      call.result = result;
+      call.resultTimestamp = new Date().toISOString();
+      this._pendingCallIds.delete(call);
     }
 
     session.updatedAt = new Date().toISOString();
