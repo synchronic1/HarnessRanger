@@ -4,12 +4,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-HarnessRanger is an **OpenClaw plugin** (`@synchronic1/harness-ranger`) implementing agent-harness patterns: tool registry with semantic matching, permission gating, token-aware session compaction, protocol adaptation, prompt management, and safety subsystems. Pure ESM, **zero runtime dependencies** (CI enforces no `uuid` — use `crypto.randomUUID()`). Node >= 20 (CI runs 22).
+HarnessRanger is an **OpenClaw plugin** (`@synchronic1/harness-ranger`) implementing agent-harness patterns: tool registry with semantic matching, permission gating, token-aware session compaction, protocol adaptation, prompt management, and safety subsystems. Pure ESM, **zero runtime dependencies** (CI enforces no `uuid` — use `crypto.randomUUID()`). Node >= 20.10 (CI runs 22).
 
 ## Commands
 
 ```bash
-npm test                                  # all tests (node --test test/**/*.test.js)
+npm test                                  # all tests (scripts/run-tests.js)
 node --test test/session-manager.test.js  # single test file
 node --test --test-name-pattern="compact" test/session-manager.test.js  # single test by name
 npm run lint                              # eslint src/ (note: index.js is NOT linted)

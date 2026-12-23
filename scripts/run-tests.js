@@ -1,6 +1,6 @@
 // Run every test file with explicit paths. Node 20's test runner does not
 // expand globs, and neither does the Windows shell that npm uses.
-// Extra arguments go to node: npm test -- --test-name-pattern="compact"
+// Extra arguments go to node: npm test -- --test-reporter=dot
 import { spawnSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import path from 'node:path';
