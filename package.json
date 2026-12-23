@@ -5,7 +5,7 @@
   "main": "index.js",
   "type": "module",
   "scripts": {
-    "test": "node --test test/*.test.js self-improvement/test/*.test.js",
+    "test": "node scripts/run-tests.js",
     "test:install": "node --check index.js && node -e \"import('./index.js').then(m => { if (!m.default || !m.default.register) throw new Error('Invalid plugin export'); console.log('✓ Plugin exports valid'); })\"",
     "lint": "eslint src/",
     "lint:release": "node node_modules/eslint/bin/eslint.js index.js bin/harness-ranger bin/harness-ranger-setup scripts/*.js src/harness-installer.js test/helpers/evolution-scaffold.js test/codex-evolution.test.js test/claude-evolution.test.js test/openclaw-evolution.test.js test/hermes-evolution.test.js self-improvement/src self-improvement/test self-improvement/bin/harness-evolve self-improvement/bin/harness-judge",
