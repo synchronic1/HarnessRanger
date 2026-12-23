@@ -4,7 +4,7 @@
 
 HarnessRanger is an OpenClaw plugin (`@synchronic1/harness-ranger`) that implements agent-harness patterns including tool registration, permission gating, session compaction, protocol adaptation, prompt management, and safety subsystems.
 
-The project uses pure ESM, supports Node.js 20 or newer, and has zero runtime dependencies. Use `crypto.randomUUID()` instead of adding `uuid`.
+The project uses pure ESM, supports Node.js 20.10 or newer, and has zero runtime dependencies. Use `crypto.randomUUID()` instead of adding `uuid`.
 
 ## Commands
 
